@@ -5,7 +5,7 @@ const fs = nreq('fs'), path = nreq('path'), os = nreq('os');
 const spawn = nreq('child_process').spawn;
 const root = decodeURI(window.__adobe_cep__.getSystemPath('extension')).replace(/^file:\/\//, '').replace(/^\/(\w:)/, '$1');
 const configPath = path.join(root, 'config.json');
-let child = null, busy = false;
+let child = null, busy = false, deviceInitialized = false;
 const $ = id => document.getElementById(id);
 function status(t) { $('status').textContent = t; }
 function state(v) { busy = v; $('run').disabled = v; $('check').disabled = v; $('cancel').disabled = !v; $('device').disabled = v; }
@@ -13,6 +13,7 @@ function config() {
   if (!fs.existsSync(configPath)) throw Error('尚未安装。请先运行安装.cmd，然后重新打开面板。');
   const c = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
   for (const key of ['python', 'worker', 'model', 'source']) if (!c[key] || !fs.existsSync(c[key])) throw Error('找不到 ' + key + '，请重新运行安装.cmd。');
+  if (!deviceInitialized) { if (c.default_device === 'cpu') $('device').value = 'cpu'; deviceInitialized = true; }
   return c;
 }
 function jsx(code) {

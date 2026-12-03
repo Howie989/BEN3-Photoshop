@@ -64,6 +64,7 @@ def download(url, destination, minimum, part_tag=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model-source', choices=sorted(MODEL_URLS), default='modelscope')
+    parser.add_argument('--device', choices=['auto','cpu'], default='auto')
     parser.add_argument('--skip-smoke', action='store_true', help='仅供诊断；正常安装必须执行真实模型推理')
     args = parser.parse_args()
     print('1/4 检查已有 Python 依赖（不修改现有环境）', flush=True)
@@ -96,7 +97,7 @@ def main():
     model = ROOT / 'models' / 'ben3.pth'
     download(MODEL_URLS[args.model_source], model, 100_000_000, part_tag=args.model_source)
     worker = ROOT / 'backend' / 'worker.py'
-    config = {'python': sys.executable, 'worker': str(worker), 'source': str(source), 'model': str(model)}
+    config = {'python': sys.executable, 'worker': str(worker), 'source': str(source), 'model': str(model), 'default_device': args.device}
     print('4/4 加载模型并执行真实推理自检', flush=True)
     if not args.skip_smoke:
         with tempfile.TemporaryDirectory(prefix='BEN3-install-') as temp:
@@ -104,7 +105,7 @@ def main():
             image = Image.new('RGB', (256, 320), 'white')
             ImageDraw.Draw(image).ellipse((40, 55, 215, 275), fill=(30, 60, 140))
             image.save(inp)
-            subprocess.run([sys.executable, str(worker), '--source', str(source), '--model', str(model), '--input', str(inp), '--output', str(out)], check=True, timeout=600)
+            subprocess.run([sys.executable, str(worker), '--source', str(source), '--model', str(model), '--input', str(inp), '--output', str(out), '--device', args.device], check=True, timeout=900)
             with Image.open(out) as mask:
                 if mask.size != (256, 320) or mask.mode != 'L':
                     raise RuntimeError('模型输出尺寸或格式错误。')

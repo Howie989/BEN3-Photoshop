@@ -13,4 +13,6 @@ ps-selftest.txt
 *.zip
 *.7z
 .venv/
+.venv.incompatible-*/
+.audit/
 .env

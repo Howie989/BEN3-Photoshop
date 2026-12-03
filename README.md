@@ -16,13 +16,13 @@ Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙�
 ## 系统要求
 
 - Windows 64 位；主要开发环境为 Photoshop 2026，CEP 面板声明最低 PS 25.12。
-- 可用的 Python＋PyTorch 环境，依赖见 `requirements.txt`。也可以将独立运行环境放在 `runtime/python.exe`。
+- 已有可用 Python＋PyTorch 环境可直接复用；否则需要标准的 64 位 Python 3.10–3.13，安装器会在项目 `.venv` 内自动安装推理依赖。也可以将独立运行环境放在 `runtime/python.exe`。
 - NVIDIA GPU 为可选项；CUDA 是否可用取决于驱动与 PyTorch 安装。无可用 CUDA 时采用 CPU；显存不足也可在面板选择 CPU。
 - 支持 RGB、8/16 位文档，单个产品图层；剪贴组合建议先转为智能对象。
 
 ## 安装
 
-这是**源码下载版**，不包含模型或数 GB 的 CUDA/Python 运行环境。先准备满足要求的 Python 环境，再选择一个入口：
+这是**源码下载版**，不包含模型或数 GB 的 CUDA/Python 运行环境。安装好标准 64 位 Python 3.10–3.13（勾选 Add Python to PATH）后，选择一个入口。没有推理依赖时会自动创建项目专用环境，不修改系统 Python 或其他软件的依赖：
 
 | 脚本 | 模型来源 |
 | --- | --- |
@@ -35,6 +35,10 @@ Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙�
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath "你的Python路径\python.exe" -ModelSource modelscope
 ```
+
+首次配置依赖需联网访问 PyTorch 官方源和 PyPI；模型的双源选择只影响权重下载。检测到 NVIDIA 时默认下载 CUDA 12.8 版 PyTorch，否则下载 CPU 版。若需要明确使用 CPU，可追加 `-RuntimeDevice cpu`；GPU 运行仍要求兼容驱动。
+
+基础环境必须采用标准 Windows 的 `nt` 安装布局。Inkscape/MSYS2 自带 Python 即使能导入 `venv` 也不会被选为基础环境。此前创建的无效 `.venv` 会保留为 `.venv.incompatible-*` 后重建，不需要手动删除。指定 CPU 时，安装自检与面板首次打开也会采用 CPU。
 
 安装会下载官方代码及模型，先执行真实推理自检，成功后才复制 Photoshop 面板。完成后重启 PS，在 **窗口 → 扩展功能（旧版）→ BEN3 本地抠图** 打开。
 

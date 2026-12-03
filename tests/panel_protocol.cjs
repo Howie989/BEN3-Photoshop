@@ -8,7 +8,7 @@ function el(id) { if(!elements.has(id)) elements.set(id, {disabled:false,value:'
 let mode='check', applied=0, proc;
 try {
   ['python.exe','worker.py','model.pth','source'].forEach(n=>fs.writeFileSync(path.join(tmp,n), 'test'));
-  const cfg={python:path.join(tmp,'python.exe'),worker:path.join(tmp,'worker.py'),model:path.join(tmp,'model.pth'),source:path.join(tmp,'source')};
+  const cfg={python:path.join(tmp,'python.exe'),worker:path.join(tmp,'worker.py'),model:path.join(tmp,'model.pth'),source:path.join(tmp,'source'),default_device:'cpu'};
   fs.writeFileSync(path.join(tmp,'config.json'),JSON.stringify(cfg));
   const adobe={getSystemPath:()=>tmp,evalScript:(code, cb)=>{
     if(code.startsWith('BEN3PS.ping'))return cb('{"ok":true,"version":"27.11"}');
@@ -34,7 +34,7 @@ try {
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/panel.js'),'utf8'),context);
   async function settle() {for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));}
   (async()=>{
-    await settle();assert.match(el('status').textContent,/连接正常/);assert.match(el('status').textContent,/中文环境就绪/);
+    await settle();assert.match(el('status').textContent,/连接正常/);assert.match(el('status').textContent,/中文环境就绪/);assert.equal(el('device').value,'cpu');
     mode='success';await el('run').onclick();assert.equal(applied,1);assert.match(el('status').textContent,/完成/);assert.equal(el('run').disabled,false);
     mode='error';await el('run').onclick();assert.equal(applied,1);assert.match(el('status').textContent,/OOM test/);
     mode='cancel';const pending=el('run').onclick();await settle();el('cancel').onclick();await pending;assert.equal(applied,1);assert.equal(el('run').disabled,false);
