@@ -1,0 +1,78 @@
+# BEN3 Photoshop
+
+Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙版，不需要启动 ComfyUI，不上传产品图片。
+
+**当前版本：0.1.2 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
+
+## 功能
+
+- 读取选中的产品图层，调用本机 BEN3。
+- 输出“抠图图层＋蒙版 → 灰色纯色填充层 → 隐藏原图”的结构。
+- 自动选中结果蒙版、重置前景/背景色、切换画笔，方便继续修边。
+- 每次任务使用独立推理进程，结束后退出并释放所占显存。
+- 提供 Hugging Face / ModelScope 两个模型下载入口；已有模型会直接复用。
+- 保留原始像素，通过副本蒙版显示结果。
+
+## 系统要求
+
+- Windows 64 位；主要开发环境为 Photoshop 2026，CEP 面板声明最低 PS 25.12。
+- 可用的 Python＋PyTorch 环境，依赖见 `requirements.txt`。也可以将独立运行环境放在 `runtime/python.exe`。
+- NVIDIA GPU 为可选项；CUDA 是否可用取决于驱动与 PyTorch 安装。无可用 CUDA 时采用 CPU；显存不足也可在面板选择 CPU。
+- 支持 RGB、8/16 位文档，单个产品图层；剪贴组合建议先转为智能对象。
+
+## 安装
+
+这是**源码下载版**，不包含模型或数 GB 的 CUDA/Python 运行环境。先准备满足要求的 Python 环境，再选择一个入口：
+
+| 脚本 | 模型来源 |
+| --- | --- |
+| `安装-ModelScope.cmd` | ModelScope |
+| `安装-HuggingFace.cmd` | Hugging Face |
+| `安装.cmd` | 默认 ModelScope |
+
+如果安装器未自动识别环境，可在 PowerShell 指定：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath "你的Python路径\python.exe" -ModelSource modelscope
+```
+
+安装会下载官方代码及模型，先执行真实推理自检，成功后才复制 Photoshop 面板。完成后重启 PS，在 **窗口 → 扩展功能（旧版）→ BEN3 本地抠图** 打开。
+
+这是未签名自用 CEP 面板；安装器设置当前用户 `HKCU\Software\Adobe\CSXS.12\PlayerDebugMode=1` 以加载面板，不需要管理员权限，不修改全系统脚本执行策略。请保留项目文件夹，移动位置后重新安装以更新路径。
+
+## 模型地址
+
+| 来源 | 页面 | 直链 |
+| --- | --- | --- |
+| ModelScope | [模型页面](https://modelscope.cn/models/PramaLLC/BEN3) | [ben3.pth](https://modelscope.cn/models/PramaLLC/BEN3/resolve/master/ben3.pth) |
+| Hugging Face | [模型页面](https://huggingface.co/PramaLLC/BEN3) | [ben3.pth](https://huggingface.co/PramaLLC/BEN3/resolve/main/ben3.pth) |
+
+手动下载后放入 `models/ben3.pth`。官方代码来源为 [PramaLLC/BEN3](https://github.com/PramaLLC/BEN3)；首次缺少源码时仍需访问 GitHub，模型源选项只切换权重下载地址。
+
+## 验证与限制
+
+- 在 Windows / RTX 4060 Ti 8GB 上完成公开模型的真实推理和独立运行环境验证。
+- 离线测试覆盖透明像素处理、蒙版尺寸还原、缺失资源错误、进程取消及图层导出模拟回归。
+- **最新 Photoshop 三层输出、自动选择蒙版和画笔切换仍需实机验收，不保证所有 PS 版本兼容。**
+- 公开 BEN3 不包含商业版第二阶段融合网络；模型效果不等同于商业服务演示。
+- 多图层同时选择、CMYK、32 位/HDR 和复杂剪贴关系不在首版支持范围。
+
+## 开发检查
+
+```text
+python -m unittest discover -s tests -v
+node tests/panel_protocol.cjs
+node tests/host_export.cjs
+```
+
+`PS自检.jsx` 可在 PS 的“文件 → 脚本 → 浏览”运行，使用临时文档验证图层结构，写出 `ps-selftest.txt`。它不测试模型质量。
+
+## 卸载与反馈
+
+双击 `卸载.cmd` 移除当前用户的面板。模型与 Python 环境会保留；共享的 CEP 调试开关也会保留，避免影响其他自用插件。
+
+报告问题时请附 PS 版本、Windows 版本、显卡、报错阶段和截图。分享日志前请自行去除本机用户名、文件路径和产品隐私信息。
+
+## 许可与致谢
+
+本项目自编写集成代码使用 MIT 许可。模型权重、上游代码、Python/PyTorch 等依赖各自遵循原许可，不能把整个运行环境一概视为 MIT。详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
