@@ -1,4 +1,4 @@
-BEN3 Photoshop 完整离线安装包 v0.1.2
+BEN3 Photoshop 完整离线安装包 v0.1.3
 
 给同事的安装方法
 1. 将整个压缩包复制到电脑上，完整解压到一个固定文件夹，例如 D:\BEN3-Photoshop-Offline。
@@ -21,7 +21,7 @@ Windows 64 位，Photoshop 2026；面板声明的最低版本是 Photoshop 25.12
 建议预留 10GB 可用磁盘空间，解压文件夹不要放在临时目录，也不要安装后删除。
 
 注意
-本包是自用的未签名 CEP 面板。安装器只设置当前 Windows 用户的 Adobe CEP 12 调试开关，不需要管理员权限。
+本包是自用的未签名 CEP 面板。面板仅设置当前用户的 Adobe CEP 12 调试开关；缺少 VC++ 系统运行库时会调用随包微软官方安装程序，需要允许 Windows 管理员确认。
 安装后必须保留整个文件夹。移动文件夹或盘符变化后，重新双击「安装.cmd」更新路径。
 不使用网络接口，不上传图片。首次安装后，抠图过程也完全离线。
 适合 RGB、8/16 位、单个产品图层；剪贴组合先转为智能对象。
@@ -45,3 +45,5 @@ https://github.com/PramaLLC/BEN3
 https://modelscope.cn/models/PramaLLC/BEN3
 https://github.com/Adobe-CEP/CEP-Resources
 公开版 BEN3 不含商业版第二阶段融合网络；上游与第三方许可继续适用。本包供同事电脑安装测试，未在 Adobe 商店发布。
+
+VC++ 系统依赖：新版离线安装器先检测系统 x64 VC++ DLL，缺少时运行 prerequisites/vc_redist.x64.exe，已有可用版本则跳过。安装后复查；取消或失败时停止，不自动重启。不下载任何文件。打包者须先运行 offline/Prepare-OfflinePrerequisites.ps1 并重新压缩；旧 ZIP 不会随源码变化自动更新。

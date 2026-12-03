@@ -16,3 +16,7 @@ ps-selftest.txt
 .venv.incompatible-*/
 .audit/
 .env
+
+prerequisites/*.exe
+prerequisites/*.partial
+prerequisites/*.invalid-*

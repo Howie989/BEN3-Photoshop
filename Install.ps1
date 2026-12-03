@@ -8,6 +8,8 @@ Start-Transcript -LiteralPath $log -Force | Out-Null
 try {
     Write-Host 'BEN3 Photoshop 插件 · 安装与检查' -ForegroundColor Cyan
     Write-Host "模型下载来源：$ModelSource；不启动 ComfyUI，不修改现有 Python 依赖。"
+    . (Join-Path $taskRoot 'backend\Ensure-VCRuntime.ps1')
+    Ensure-Ben3VCRuntime -Root $taskRoot -AllowDownload
     . (Join-Path $taskRoot 'backend\PythonEnvironment.ps1')
     $pythonVerified = $false
     if (!$PythonPath -and $env:BEN3_PYTHON) { $PythonPath = $env:BEN3_PYTHON }

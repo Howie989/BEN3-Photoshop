@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 $env:PYTHONUTF8 = '1'
 $env:HF_HUB_OFFLINE = '1'
@@ -9,8 +9,10 @@ $log = Join-Path $taskRoot 'install.log'
 Start-Transcript -LiteralPath $log -Force | Out-Null
 try {
     Write-Host 'BEN3 Photoshop · 完整离线安装包' -ForegroundColor Cyan
-    Write-Host '使用随包附带的 Python 和模型，无需联网，无需 ComfyUI，无需管理员权限。'
+    Write-Host '使用随包附带的 Python 和模型，无需联网，无需 ComfyUI；仅缺少 VC++ 系统运行库时需要管理员确认。'
     if (!(Test-Path -LiteralPath $python)) { throw '没有找到随包 Python。请先完整解压压缩包，不要在压缩包内部直接运行安装。' }
+    . (Join-Path $taskRoot 'backend\Ensure-VCRuntime.ps1')
+    Ensure-Ben3VCRuntime -Root $taskRoot
     Write-Host '正在验证独立环境并执行一次真实抠图，首次加载可能需要数分钟…'
     $ErrorActionPreference = 'Continue'
     & $python -W ignore (Join-Path $taskRoot 'backend\verify_offline.py')
