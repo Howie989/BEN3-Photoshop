@@ -1,0 +1,47 @@
+BEN3 Photoshop 完整离线安装包 v0.1.2
+
+给同事的安装方法
+1. 将整个压缩包复制到电脑上，完整解压到一个固定文件夹，例如 D:\BEN3-Photoshop-Offline。
+2. 双击「安装.cmd」。无需另装 Python、PyTorch 或 ComfyUI，也无需下载模型。
+3. 安装程序先执行真实抠图自检，首次加载可能需要数分钟。完成后保存图片并重启 Photoshop。
+4. 打开：窗口 → 扩展功能（旧版）→ BEN3 本地抠图。
+5. 打开产品图，选择一个图层，点击「一键抠图」。
+
+输出结构
+上层：BEN3 抠图（原图副本＋可编辑蒙版）。
+中层：检查背景（灰色纯色填充层，双击色块可改颜色）。
+下层：原图层，保留并隐藏。
+完成后自动选中抠图蒙版、重置前景/背景色、切换画笔工具；模型进程退出后释放显存。
+
+适用电脑
+Windows 64 位，Photoshop 2026；面板声明的最低版本是 Photoshop 25.12（更早版本不支持本包）。
+已在制作电脑的 RTX 4060 Ti 8GB 上验证独立环境中的真实推理。
+其他电脑的速度和显存占用会不同；无可用 NVIDIA CUDA 时自动使用 CPU，速度可能明显较慢。
+显存不足可在面板选择 CPU。包内 CUDA 运行库无需另装 CUDA Toolkit，但显卡加速仍需要正常且兼容的 NVIDIA 驱动。
+建议预留 10GB 可用磁盘空间，解压文件夹不要放在临时目录，也不要安装后删除。
+
+注意
+本包是自用的未签名 CEP 面板。安装器只设置当前 Windows 用户的 Adobe CEP 12 调试开关，不需要管理员权限。
+安装后必须保留整个文件夹。移动文件夹或盘符变化后，重新双击「安装.cmd」更新路径。
+不使用网络接口，不上传图片。首次安装后，抠图过程也完全离线。
+适合 RGB、8/16 位、单个产品图层；剪贴组合先转为智能对象。
+卸载：双击「卸载.cmd」。模型与独立运行环境仍保留，方便重装；不改动其他 Python 或 ComfyUI。
+
+验证范围
+随包独立 Python / 本地模型已执行真实推理与非方形蒙版尺寸验证；PS 内三层结构、蒙版选中和画笔切换仍需目标电脑首次使用确认。
+遇到问题保留 install.log、verification.json，并截取面板中的报错。
+
+包内文件
+runtime：独立 Python 3.12、PyTorch CUDA、Transformers 与所需依赖，包含第三方包自带许可文件。
+models/ben3.pth：完整 BEN3 模型权重。
+vendor/BEN3-main：官方模型代码与说明。
+extension：Photoshop 面板及脚本源码。
+backend：本地推理和离线自检程序。
+tests：离线组件检查脚本。
+RUNTIME-PACKAGES.json：所带依赖及版本。
+
+来源
+https://github.com/PramaLLC/BEN3
+https://modelscope.cn/models/PramaLLC/BEN3
+https://github.com/Adobe-CEP/CEP-Resources
+公开版 BEN3 不含商业版第二阶段融合网络；上游与第三方许可继续适用。本包供同事电脑安装测试，未在 Adobe 商店发布。

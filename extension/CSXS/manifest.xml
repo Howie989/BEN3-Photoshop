@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="cn.xiaofeng.ben3" ExtensionBundleVersion="0.1.2" ExtensionBundleName="BEN3 本地抠图">
+  <ExtensionList><Extension Id="cn.xiaofeng.ben3.panel" Version="0.1.2"/></ExtensionList>
+  <ExecutionEnvironment>
+    <HostList><Host Name="PHXS" Version="[25.12,99.9]"/><Host Name="PHSP" Version="[25.12,99.9]"/></HostList>
+    <LocaleList><Locale Code="All"/></LocaleList>
+    <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="12.0"/></RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList><Extension Id="cn.xiaofeng.ben3.panel"><DispatchInfo>
+    <Resources><MainPath>./index.html</MainPath><ScriptPath>./jsx/host.jsx</ScriptPath><CEFCommandLine><Parameter>--enable-nodejs</Parameter><Parameter>--mixed-context</Parameter></CEFCommandLine></Resources>
+    <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
+    <UI><Type>Panel</Type><Menu>BEN3 本地抠图</Menu><Geometry><Size><Width>320</Width><Height>390</Height></Size><MinSize><Width>280</Width><Height>320</Height></MinSize></Geometry></UI>
+  </DispatchInfo></Extension></DispatchInfoList>
+</ExtensionManifest>

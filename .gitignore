@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+extension/config.json
+models/
+runtime/
+vendor/
+downloads/
+backup/
+*.log
+install-state.json
+verification.json
+ps-selftest.txt
+*.zip
+*.7z
+.venv/
+.env
