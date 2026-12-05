@@ -70,7 +70,19 @@ var BEN3PS = (function () {
         d.putObject(c('Usng'),s('contentLayer'),fill);executeAction(c('Mk  '),d,DialogModes.NO);
         var layer=doc.activeLayer;layer.name='检查背景';return layer;
     }
-    fu…231 tokens truncated…ile(p && p.typename!=='Document') { if(p.id===l.id){ancestor=true;break;}p=p.parent; }
+    function readyToPaint(doc,layer) {
+        selectLayer(layer.id);selectMask();
+        var d=new ActionDescriptor(),r=new ActionReference();r.putProperty(c('Clr '),c('Clrs'));d.putReference(c('null'),r);executeAction(c('Rset'),d,DialogModes.NO);
+        app.currentTool='paintbrushTool';
+    }
+    function singleLayer() {
+        try { var r=new ActionReference(); r.putProperty(c('Prpr'),s('targetLayersIDs'));r.putEnumerated(c('Dcmn'),c('Ordn'),c('Trgt'));var d=executeActionGet(r);if(d.hasKey(s('targetLayersIDs')) && d.getList(s('targetLayersIDs')).count>1) throw Error('请只选择一个产品图层。'); }
+        catch(e) { if(String(e.message).indexOf('请只')>=0) throw e; }
+    }
+    function isolate(container, selected) {
+        for(var i=0;i<container.layers.length;i++) {
+            var l=container.layers[i], p=selected, ancestor=false;
+            while(p && p.typename!=='Document') { if(p.id===l.id){ancestor=true;break;}p=p.parent; }
             stage='导出：图层可见性 '+l.name;
             setVisible(l,ancestor);
             if(ancestor && l.typename==='LayerSet' && l.id!==selected.id) isolate(l,selected);
