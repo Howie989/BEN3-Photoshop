@@ -1,39 +1,87 @@
 #target photoshop
-(function(){
+(function () {
     var base=File($.fileName).parent, report=new File(base.fsName+'/ps-selftest.txt');
-    var before=app.documents.length,doc=null,mask=null,error=null,result='';
-    var oldDialogs=app.displayDialogs,oldUnits=app.preferences.rulerUnits;
-    var folder=new Folder(Folder.temp.fsName+'/BEN3-selftest-'+new Date().getTime());folder.create();
-    try{
+    var oldDialogs=app.displayDialogs, oldUnits=app.preferences.rulerUnits, oldTool=app.currentTool;
+    var oldDocument=app.documents.length ? app.activeDocument : null;
+    var oldForeground=app.foregroundColor, oldBackground=app.backgroundColor;
+    var folder=new Folder(Folder.temp.fsName+'/BEN3-selftest-'+new Date().getTime());
+    var lines=['Photoshop '+app.version+' · BEN3 host self-test'];
+
+    function parse(response) {
+        var result=eval('('+response+')');
+        if(!result.ok)throw Error(result.error);
+        return result;
+    }
+    function flag(layer, name) {
+        var r=new ActionReference(), key=stringIDToTypeID(name);
+        r.putProperty(charIDToTypeID('Prpr'),key);
+        r.putIdentifier(charIDToTypeID('Lyr '),layer.id);
+        return executeActionGet(r).getBoolean(key);
+    }
+    function writeFixture(file, value) {
+        var mask=app.documents.add(96,64,72,'BEN3 自检蒙版',NewDocumentMode.GRAYSCALE,DocumentFill.WHITE);
+        try {
+            var ink=new SolidColor();ink.gray.gray=value;
+            mask.selection.select([[0,0],[64,0],[64,64],[0,64]]);
+            mask.selection.fill(ink);mask.selection.deselect();
+            mask.saveAs(file,new PNGSaveOptions(),true,Extension.LOWERCASE);
+        } finally {mask.close(SaveOptions.DONOTSAVECHANGES);}
+    }
+    function sample(doc, x) {
+        var probe=doc.colorSamplers.add([UnitValue(x,'px'),UnitValue(32,'px')]);
+        try { return probe.color.rgb.red; }
+        finally {probe.remove();}
+    }
+    function runCase(name, bits, locked, reuseMask) {
+        var doc=app.documents.add(96,64,72,'BEN3 自检 '+name,NewDocumentMode.RGB,DocumentFill.WHITE);
+        try {
+            doc.bitsPerChannel=bits;
+            var source=doc.activeLayer;
+            if(locked==='pixels') {
+                source.isBackgroundLayer=false;
+                source.allLocked=true;
+            }
+            var input=new File(folder.fsName+'/input.png'), file=new File(folder.fsName+'/mask.png');
+            writeFixture(file,100);
+            app.activeDocument=doc;
+            var capture=parse(BEN3PS.exportLayer(input.fsName));
+            if(!input.exists)throw Error('没有导出临时 PNG。');
+            parse(BEN3PS.applyMask(file.fsName,capture.documentId,capture.layerId,capture.history));
+            var copy=doc.activeLayer;
+            if(doc.layers.length!==3 || doc.layers[1].name!=='检查背景' || source.visible)throw Error('三层结构或原图保护失败。');
+            if(!flag(copy,'hasUserMask') || app.currentTool!=='paintbrushTool')throw Error('缺少蒙版或未切换画笔。');
+            // Sample visible pixels with RGB targeted. Mask is dark on the left and white on the right.
+            doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
+            if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('蒙版黑白方向或灰色填充错误。');
+            if(reuseMask) {
+                capture=parse(BEN3PS.exportLayer(input.fsName));
+                writeFixture(file,75);
+                app.activeDocument=doc;
+                parse(BEN3PS.applyMask(file.fsName,capture.documentId,capture.layerId,capture.history));
+                if(!flag(doc.activeLayer,'hasUserMask') || copy.visible)throw Error('已有蒙版的图层写回失败。');
+                doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
+                if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('旧蒙版没有保留。');
+            }
+            if(doc.channels.length!==3)throw Error('临时 Alpha 通道未清理。');
+            lines.push('PASS '+name);
+        } catch(e) {
+            lines.push('FAIL '+name+' · '+e.message+(e.line ? ' · '+e.line : ''));
+        } finally {doc.close(SaveOptions.DONOTSAVECHANGES);}
+    }
+    try {
+        if(!folder.create())throw Error('无法创建自检临时目录。');
         app.displayDialogs=DialogModes.NO;app.preferences.rulerUnits=Units.PIXELS;
         $.evalFile(new File(base.fsName+'/extension/jsx/host.jsx'));
-        doc=app.documents.add(320,240,72,'BEN3 自检 临时文档',NewDocumentMode.RGB,DocumentFill.TRANSPARENT);
-        var product=doc.activeLayer;product.name='原图';
-        var blue=new SolidColor();blue.rgb.red=30;blue.rgb.green=60;blue.rgb.blue=140;
-        doc.selection.select([[40,50],[280,50],[280,210],[40,210]]);doc.selection.fill(blue);doc.selection.deselect();
-        var input=new File(folder.fsName+'/input.png');var exported=eval('('+BEN3PS.exportLayer(input.fsName)+')');
-        if(!exported.ok)throw Error(exported.error);
-        if(!input.exists)throw Error('临时导出文件不存在');
-        mask=app.documents.add(320,240,72,'BEN3 自检 灰度蒙版',NewDocumentMode.GRAYSCALE,DocumentFill.WHITE);
-        var black=new SolidColor();black.gray.gray=100;
-        mask.selection.select([[0,0],[160,0],[160,240],[0,240]]);mask.selection.fill(black);mask.selection.deselect();
-        var file=new File(folder.fsName+'/mask.png');mask.saveAs(file,new PNGSaveOptions(),true,Extension.LOWERCASE);mask.close(SaveOptions.DONOTSAVECHANGES);mask=null;
-        app.activeDocument=doc;
-        var applied=eval('('+BEN3PS.applyMask(file.fsName,exported.documentId,exported.layerId,exported.history)+')');
-        if(!applied.ok)throw Error(applied.error);
-        if(doc.layers.length!==3 || doc.layerSets.length!==0 || product.visible!==false)throw Error('三层结构或原图保护检查失败');
-        if(doc.layers[0].name!=='BEN3 抠图' || doc.layers[1].name!=='检查背景')throw Error('图层顺序不正确');
-        if(app.currentTool!=='paintbrushTool')throw Error('未切换至画笔工具');
-        var r=new ActionReference();r.putProperty(stringIDToTypeID('property'),stringIDToTypeID('hasUserMask'));r.putIdentifier(charIDToTypeID('Lyr '),doc.activeLayer.id);
-        if(!executeActionGet(r).getBoolean(stringIDToTypeID('hasUserMask')))throw Error('没有生成图层蒙版');
-        result='PASS: PS '+app.version+'; export / three-layer structure / layer mask / brush tool / original layer preservation.\n模型推理不在此自检范围。';
-    }catch(e){error=e;result='FAIL: '+e.message+' (line '+e.line+')';}
-    finally{
-        if(mask)try{mask.close(SaveOptions.DONOTSAVECHANGES);}catch(_){}
-        if(doc)try{doc.close(SaveOptions.DONOTSAVECHANGES);}catch(_){}
+        runCase('RGB 8-bit Background',BitsPerChannelType.EIGHT,'background',true);
+        runCase('RGB 16-bit locked layer',BitsPerChannelType.SIXTEEN,'pixels',false);
+    } catch(e) {lines.push('FAIL '+e.message);}
+    finally {
+        if(oldDocument)app.activeDocument=oldDocument;
         app.displayDialogs=oldDialogs;app.preferences.rulerUnits=oldUnits;
-        report.encoding='UTF8';report.open('w');report.write(result);report.close();
-        var files=folder.getFiles();for(var i=0;i<files.length;i++)if(files[i] instanceof File)files[i].remove();folder.remove();
+        app.currentTool=oldTool;app.foregroundColor=oldForeground;app.backgroundColor=oldBackground;
+        var files=folder.getFiles();for(var i=0;i<files.length;i++)if(files[i] instanceof File)files[i].remove();
+        folder.remove();
+        report.encoding='UTF8';report.open('w');report.write(lines.join('\n'));report.close();
     }
-    alert(result+'\n报告：'+report.fsName);
+    alert(lines.join('\n')+'\n'+report.fsName);
 })();

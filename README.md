@@ -2,7 +2,7 @@
 
 Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙版，不需要启动 ComfyUI，不上传产品图片。
 
-**当前版本：0.1.4 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
+**当前版本：0.1.5 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
 
 ## 功能
 
@@ -61,7 +61,8 @@ powershell -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath "你的Python
 
 - 在 Windows / RTX 4060 Ti 8GB 上完成公开模型的真实推理和独立运行环境验证。
 - 离线测试覆盖透明像素处理、蒙版尺寸还原、缺失资源错误、进程取消及图层导出模拟回归。
-- **最新 Photoshop 三层输出、自动选择蒙版和画笔切换仍需实机验收，不保证所有 PS 版本兼容。**
+- v0.1.5 将灰度直接写入图层蒙版，避免依赖由模型输出生成的选区。已有像素蒙版的副本复用该蒙版。写回失败时恢复原文档的历史状态，错误显示 Photoshop 版本和失败阶段。
+- 声明范围覆盖 Photoshop 2025（26.x）和 2026（27.x）。实际版本兼容性请以目标电脑的 `PS自检.jsx` 与真实图片抠图结果为准。
 - 公开 BEN3 不包含商业版第二阶段融合网络；模型效果不等同于商业服务演示。
 - 多图层同时选择、CMYK、32 位/HDR 和复杂剪贴关系不在首版支持范围。
 

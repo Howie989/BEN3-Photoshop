@@ -61,7 +61,7 @@ async function run() {
     status('完成 · ' + r.device + ' · ' + r.seconds + ' 秒\n已创建抠图图层和灰色填充层，原图层保留并隐藏。\n已选中蒙版、重置黑白颜色并切换画笔，可直接修边。');
   } catch (e) { status(e.message); }
   finally {
-    if (dir) { ['input.png','mask.png'].forEach(f=> { try { fs.unlinkSync(path.join(dir,f)); } catch (_) {} }); try { fs.rmdirSync(dir); } catch (_) {} }
+    if (dir) { ['input.png','mask.png','mask.part.png'].forEach(f=> { try { fs.unlinkSync(path.join(dir,f)); } catch (_) {} }); try { fs.rmdirSync(dir); } catch (_) {} }
     state(false);
   }
 }
