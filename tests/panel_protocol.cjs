@@ -12,8 +12,8 @@ try {
   fs.writeFileSync(path.join(tmp,'config.json'),JSON.stringify(cfg));
   const adobe={getSystemPath:()=>tmp,evalScript:(code, cb)=>{
     if(code.startsWith('BEN3PS.ping'))return cb('{"ok":true,"version":"27.11"}');
-    if(code.startsWith('BEN3PS.exportLayer')) {const file=JSON.parse(code.slice(code.indexOf('(')+1,-1));fs.writeFileSync(file,'input');return cb('{"ok":true,"documentId":3,"layerId":7,"history":"token"}');}
-    if(code.startsWith('BEN3PS.applyMask')) {applied++;return cb('{"ok":true}');}
+    if(code.startsWith('BEN3PS.exportLayer')) {const file=JSON.parse(code.slice(code.indexOf('(')+1,-1));fs.writeFileSync(file,'input');return cb('{"ok":true,"documentId":3,"layerId":7,"history":"token","width":9000,"height":3000,"inputWidth":2048,"inputHeight":683}');}
+    if(code.startsWith('BEN3PS.applyMask')) {applied++;return cb('{"ok":true,"verified":true}');}
     throw Error(code);
   }};
   function fakeSpawn(executable,args,options) {
@@ -25,7 +25,8 @@ try {
       if(outcome==='cancel')return;
       if(outcome==='error'){current.stdout.emit('data',Buffer.from('{"ok":false,"error":"OOM test"}\n'));current.emit('close',1);return;}
       const oi=args.indexOf('--output');if(oi>=0)fs.writeFileSync(args[oi+1],'mask');
-      const data=Buffer.from(JSON.stringify({ok:true,message:'中文环境就绪',device:'CPU',seconds:1})+'\n');
+      if(oi>=0)assert.deepEqual(Array.from(args.slice(-6)),['--input-size','2048','683','--canvas-size','9000','3000']);
+      const data=Buffer.from(JSON.stringify({ok:true,message:'中文环境就绪',device:'CPU',seconds:1,mask_size:[9000,3000],mask_range:[0,255]})+'\n');
       const split=data.indexOf(Buffer.from('中'))+1;
       current.stdout.emit('data',data.subarray(0,split));current.stdout.emit('data',data.subarray(split));current.emit('close',0);
     });return current;

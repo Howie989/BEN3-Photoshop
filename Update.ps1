@@ -2,7 +2,14 @@
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 try {
     $destination = Join-Path $env:APPDATA 'Adobe\CEP\extensions\cn.xiaofeng.ben3.panel'
-    if (!(Test-Path -LiteralPath (Join-Path $destination 'config.json'))) { throw '尚未安装插件，请先运行安装.cmd。' }
+    $configPath = Join-Path $destination 'config.json'
+    if (!(Test-Path -LiteralPath $configPath)) { throw '尚未安装插件，请先运行安装.cmd。' }
+    $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $worker = Join-Path $PSScriptRoot 'backend\worker.py'
+    if ([IO.Path]::GetFullPath($config.worker) -ne [IO.Path]::GetFullPath($worker)) {
+        throw ('请先将更新包覆盖到当前安装目录，再运行更新插件.cmd：' + (Split-Path (Split-Path $config.worker -Parent) -Parent))
+    }
+    if (!(Test-Path -LiteralPath $worker -PathType Leaf)) { throw '缺少 backend\worker.py，请完整覆盖更新包。' }
     $source = Join-Path $PSScriptRoot 'extension'
     $backup = Join-Path $PSScriptRoot ('backup\hotfix-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     New-Item -ItemType Directory -Path $backup -Force | Out-Null

@@ -34,6 +34,18 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             worker.normalize_mask(None, (100, 100))
 
+    def test_flat_masks_are_not_reported_as_success(self):
+        for value in (0, 128, 255):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, '有效抠图蒙版'):
+                worker.mask_range(Image.new('L', (8, 8), value))
+
+    def test_mismatched_export_is_not_stretched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'input.png'
+            Image.new('RGB', (20, 10), 'white').save(file)
+            with self.assertRaisesRegex(ValueError, '实际 20 × 10，预期 20 × 11'):
+                worker.load_input(file, (20, 11))
+
     def test_missing_assets_produce_machine_readable_failure(self):
         with tempfile.TemporaryDirectory(prefix='BEN3 中文 空格 ') as temp:
             result = subprocess.run([sys.executable, str(WORKER), '--check', '--source', temp, '--model', str(Path(temp)/'missing.pth')], capture_output=True, text=True, encoding='utf-8')

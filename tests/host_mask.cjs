@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../extension/jsx/host.jsx'), 'utf8');
 
-function run({existing = false, retry = false, writeFails = false, maskPixels}) {
+function run({existing = false, retry = false, writeFails = false, silentWrite = false, maskPixels}) {
   const trace = [];
   const size = {as: () => 32};
   const history = {name: 'Original'};
@@ -15,14 +15,15 @@ function run({existing = false, retry = false, writeFails = false, maskPixels}) 
   const alpha = {name: 'Gray', remove() { trace.push('remove-alpha'); }};
   const selection = {
     get bounds() { throw Error('No selection'); },
-    load() { throw Error('Model alpha must not be loaded as a selection'); }
+    load(channel) { assert.equal(channel,alpha); trace.push('load-alpha'); },
+    deselect() {}
   };
   const doc = {
     id: 1, mode: 'RGB', bitsPerChannel: 8, width: size, height: size, activeLayer: source,
     activeHistoryState: history, historyStates: [history], channels: rgb, activeChannels: rgb, selection,
     duplicate: () => temp
   };
-  const temp = {...doc, typename: 'Document', convertProfile() {}, close() {}, exportDocument() {}};
+  const temp = {...doc, typename: 'Document', convertProfile() {}, close() {}, saveAs() {}};
   temp.activeLayer = {...source, parent: temp};
   temp.layers = [temp.activeLayer];
   const mask = {mode: 'GRAY', bitsPerChannel: 8, width: size, height: size,
@@ -47,13 +48,19 @@ function run({existing = false, retry = false, writeFails = false, maskPixels}) 
   let activeChannel = null;
   const env = vm.createContext({
     app, DocumentMode: {RGB: 'RGB', GRAYSCALE: 'GRAY'}, BitsPerChannelType: {EIGHT: 8, THIRTYTWO: 32},
-    DialogModes: {NO: 0}, Intent: {}, ExportOptionsSaveForWeb: function () {},
-    SaveDocumentType: {}, ExportType: {}, File: function () {}, SaveOptions: {},
+    DialogModes: {NO: 0}, Intent: {}, PNGSaveOptions: function () {},
+    Extension: {}, File: function () {}, SaveOptions: {}, SelectionType: {},
     ElementPlacement: {}, ActionDescriptor: Descriptor, ActionReference: Reference,
     charIDToTypeID: x => x, stringIDToTypeID: x => x,
     executeActionGet: r => ({
-      hasKey: key => r.id === copy.id && key === 'hasUserMask',
-      getBoolean: () => copy.hasMask
+      hasKey: key => (r.id === copy.id && key === 'hasUserMask') || (r.enumeration==='Msk ' && key==='Hstg'),
+      getBoolean: () => copy.hasMask,
+      getList: () => {
+        const counts = new Array(256).fill(0);
+        if(copy.maskPixels) for (const v of copy.maskPixels) counts[v]++;
+        else counts[255]=1024;
+        return {count:256,getInteger:i=>counts[i]};
+      }
     }),
     executeAction(event, d) {
       if (event === 'slct') {
@@ -63,17 +70,21 @@ function run({existing = false, retry = false, writeFails = false, maskPixels}) 
         assert.equal(doc.activeLayer, copy);
         assert.equal(copy.allLocked, false);
         assert.equal(copy.isBackgroundLayer, false);
-        assert.equal(d.Usng, 'RvlA');
         trace.push('make');
         if (retry && !d['At  '].id) throw Error('Make currently unavailable');
         copy.hasMask = true;
+        if(d.Usng==='RvlS')copy.maskPixels=maskPixels;
+        else assert.equal(d.Usng,'RvlA');
+      } else if (event === 'Dlt ') {
+        assert.equal(d.Aply,false);
+        copy.hasMask = false;
       } else if (event === 'AppI') {
         assert.equal(activeChannel, 'Msk ');
         assert.equal(d.With['T   '].name, alpha.name);
         assert.equal(d.With.Clcl, existing ? 'Mltp' : 'Nrml');
         trace.push('write');
         if (writeFails) throw Error('Apply Image unavailable');
-        copy.maskPixels = maskPixels;
+        if(!silentWrite)copy.maskPixels = maskPixels;
       } else if (event === 'Mk  ' && d.null.className === 'contentLayer') {
         doc.activeLayer = {move() {}};
       }
@@ -101,11 +112,13 @@ function run({existing = false, retry = false, writeFails = false, maskPixels}) 
     assert.equal(activeChannel, 'Msk ');
     assert.ok(trace.includes('remove-alpha'));
   }
-  assert.equal(trace.filter(item => item === 'make').length, existing ? 0 : retry ? 2 : 1);
+  assert.equal(trace.filter(item => item === 'make').length, existing ? 0 : retry || silentWrite ? 2 : 1);
+  assert.equal(trace.includes('load-alpha'),silentWrite);
 }
 
-run({maskPixels: [0, 0, 0]});
+run({maskPixels: [0, 90, 255]});
 run({retry: true, maskPixels: [0, 20, 90]});
 run({existing: true, maskPixels: [0, 64, 255]});
-run({writeFails: true, maskPixels: [0, 64, 255]});
+run({existing: true, writeFails: true, maskPixels: [0, 64, 255]});
+run({silentWrite: true, maskPixels: [0, 64, 255]});
 console.log('PASS: mask writeback, locked copy, alternative Make target, existing mask and rollback (simulated Photoshop).');

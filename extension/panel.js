@@ -54,11 +54,14 @@ async function run() {
     const input = path.join(dir, 'input.png'), output = path.join(dir, 'mask.png');
     status('读取选中图层…');
     const capture = await jsx('BEN3PS.exportLayer(' + JSON.stringify(input) + ')');
-    const r = await worker(c, ['--source', c.source, '--model', c.model, '--input', input, '--output', output, '--device', $('device').value]);
+    const r = await worker(c, ['--source', c.source, '--model', c.model, '--input', input, '--output', output,
+      '--device', $('device').value, '--input-size', String(capture.inputWidth), String(capture.inputHeight),
+      '--canvas-size', String(capture.width), String(capture.height)]);
     if (!fs.existsSync(output)) throw Error('没有生成蒙版文件。');
     status('将蒙版写回 Photoshop…');
-    await jsx('BEN3PS.applyMask(' + JSON.stringify(output) + ',' + capture.documentId + ',' + capture.layerId + ',' + JSON.stringify(capture.history) + ')');
-    status('完成 · ' + r.device + ' · ' + r.seconds + ' 秒\n已创建抠图图层和灰色填充层，原图层保留并隐藏。\n已选中蒙版、重置黑白颜色并切换画笔，可直接修边。');
+    const result = await jsx('BEN3PS.applyMask(' + JSON.stringify(output) + ',' + capture.documentId + ',' + capture.layerId + ',' + JSON.stringify(capture.history) + ')');
+    const details = '完成 · ' + r.device + ' · ' + r.seconds + ' 秒\n蒙版 ' + r.mask_size.join(' × ') + ' · 灰度 ' + r.mask_range.join('–');
+    status(details + '\n' + (result.verified ? '已选中蒙版并切换画笔，可直接修边。' : '已写入蒙版，请检查缩略图。本机 Photoshop 未返回可用的蒙版像素统计。'));
   } catch (e) { status(e.message); }
   finally {
     if (dir) { ['input.png','mask.png','mask.part.png'].forEach(f=> { try { fs.unlinkSync(path.join(dir,f)); } catch (_) {} }); try { fs.rmdirSync(dir); } catch (_) {} }

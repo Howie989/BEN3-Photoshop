@@ -27,7 +27,30 @@ var BEN3PS = (function () {
         d.putReference(c('null'),r);d.putBoolean(c('MkVs'),false);
         executeAction(c('slct'),d,DialogModes.NO);
     }
-    function makeMask(doc, layer) {
+    function maskReference() {
+        var r=new ActionReference();
+        r.putEnumerated(c('Chnl'),c('Chnl'),c('Msk '));
+        return r;
+    }
+    function maskState(doc) {
+        try {
+            var d=executeActionGet(maskReference());
+            if(!d.hasKey(c('Hstg')))return 'unknown';
+            var histogram=d.getList(c('Hstg')), occupied=0, total=0;
+            for(var i=0;i<histogram.count;i++) {
+                var count=histogram.getInteger(i);
+                if(count>0)occupied++;
+                total+=count;
+            }
+            if(occupied>1)return 'varied';
+            // Cached or partial histograms cannot prove the entire mask is flat.
+            if(occupied===1 && total===width(doc)*height(doc))return 'flat';
+        } catch(_) {}
+        return 'unknown';
+    }
+    function width(doc) { return Math.round(doc.width.as('px')); }
+    function height(doc) { return Math.round(doc.height.as('px')); }
+    function makeMask(doc, layer, mode) {
         var firstError;
         for(var attempt=0;attempt<2;attempt++) {
             selectLayer(layer.id);
@@ -37,12 +60,26 @@ var BEN3PS = (function () {
             if(attempt===0)r.putEnumerated(c('Chnl'),c('Chnl'),c('Msk '));
             else r.putIdentifier(c('Lyr '),layer.id);
             d.putReference(c('At  '),r);
-            d.putEnumerated(c('Usng'),c('UsrM'),c('RvlA'));
+            d.putEnumerated(c('Usng'),c('UsrM'),c(mode));
             try { executeAction(c('Mk  '),d,DialogModes.NO); }
             catch(e) { if(!firstError)firstError=e; }
             if(layerFlag(layer.id,'hasUserMask',false))return;
         }
         throw firstError || Error('Photoshop 未创建可编辑的图层蒙版。');
+    }
+    function makeMaskFromAlpha(doc,layer,alpha) {
+        selectLayer(layer.id);selectRGB(doc);
+        if(layerFlag(layer.id,'hasUserMask',false)) {
+            var d=new ActionDescriptor();
+            d.putReference(c('null'),maskReference());
+            d.putBoolean(c('Aply'),false);
+            executeAction(c('Dlt '),d,DialogModes.NO);
+        }
+        doc.selection.load(alpha,SelectionType.REPLACE);
+        try { makeMask(doc,layer,'RvlS'); }
+        finally { doc.selection.deselect(); }
+        selectMask();
+        return maskState(doc);
     }
     function writeMask(alpha, multiply) {
         var d=new ActionDescriptor(), blend=new ActionDescriptor(), r=new ActionReference();
@@ -109,12 +146,20 @@ var BEN3PS = (function () {
             stage='转换导出色彩';
             if(tmp.bitsPerChannel!==BitsPerChannelType.EIGHT)tmp.bitsPerChannel=BitsPerChannelType.EIGHT;
             tmp.convertProfile('sRGB IEC61966-2.1',Intent.RELATIVECOLORIMETRIC,true,false);
-            var options=new ExportOptionsSaveForWeb();options.format=SaveDocumentType.PNG;options.PNG8=false;options.transparency=true;options.interlaced=false;
+            var w=width(original), h=height(original), maxSide=2048;
+            if(Math.max(w,h)>maxSide) {
+                stage='缩放推理副本';
+                var scale=maxSide/Math.max(w,h);
+                tmp.resizeImage(UnitValue(Math.max(1,Math.round(w*scale)),'px'),
+                    UnitValue(Math.max(1,Math.round(h*scale)),'px'),null,ResampleMethod.BICUBIC);
+            }
+            var inputWidth=width(tmp), inputHeight=height(tmp);
             stage='导出 PNG';
-            tmp.exportDocument(new File(file),ExportType.SAVEFORWEB,options);
+            tmp.saveAs(new File(file),new PNGSaveOptions(),true,Extension.LOWERCASE);
             tmp.close(SaveOptions.DONOTSAVECHANGES);tmp=null;app.activeDocument=original;
-            captured={token:history,state:original.activeHistoryState,count:original.historyStates.length,documentId:id,layerId:lid,width:original.width.as('px'),height:original.height.as('px')};
-            return '{"ok":true,"documentId":'+id+',"layerId":'+lid+',"history":'+quote(history)+'}';
+            captured={token:history,state:original.activeHistoryState,count:original.historyStates.length,documentId:id,layerId:lid,width:w,height:h};
+            return '{"ok":true,"documentId":'+id+',"layerId":'+lid+',"history":'+quote(history)+',"width":'+w+',"height":'+h+
+                ',"inputWidth":'+inputWidth+',"inputHeight":'+inputHeight+'}';
         } catch(e) {return fail(e);} finally { if(tmp)try{tmp.close(SaveOptions.DONOTSAVECHANGES);}catch(_){} if(original)try{app.activeDocument=original;}catch(_){} app.displayDialogs=dialogs; }
     }
     function commit() {
@@ -131,7 +176,9 @@ var BEN3PS = (function () {
                 doc.selection.deselect();
             }
             stage='读取蒙版';maskDoc=app.open(new File(p.file));
-            if(maskDoc.width.as('px')!==doc.width.as('px') || maskDoc.height.as('px')!==doc.height.as('px'))throw Error('蒙版尺寸与原文档不同，操作已停止。');
+            if(width(maskDoc)!==width(doc) || height(maskDoc)!==height(doc)) {
+                throw Error('蒙版 '+width(maskDoc)+' × '+height(maskDoc)+'，原画布 '+width(doc)+' × '+height(doc)+'。尺寸不同，未写入。');
+            }
             if(maskDoc.mode!==DocumentMode.GRAYSCALE)maskDoc.changeMode(ChangeMode.GRAYSCALE);
             if(maskDoc.bitsPerChannel!==doc.bitsPerChannel)maskDoc.bitsPerChannel=doc.bitsPerChannel;
             alpha=maskDoc.channels[0].duplicate(doc);
@@ -151,13 +198,28 @@ var BEN3PS = (function () {
             selectRGB(doc);
             var existing=layerFlag(copy.id,'hasUserMask',false);
             var enabled=existing && layerFlag(copy.id,'userMaskEnabled',true);
-            stage='添加图层蒙版';
-            if(!existing)makeMask(doc,copy);
-            else if(!enabled)enableMask();
-            stage='写入灰度蒙版';
-            selectMask();
-            // Apply Image writes channel values directly, including masks with no selected pixels.
-            writeMask(alpha,enabled);
+            var state, primaryError=null;
+            try {
+                stage='添加图层蒙版';
+                if(!existing)makeMask(doc,copy,'RvlA');
+                else if(!enabled)enableMask();
+                stage='写入灰度蒙版';
+                selectMask();
+                writeMask(alpha,enabled);
+                state=maskState(doc);
+                if(state==='flat')throw Error('Photoshop 蒙版只包含单一灰度。');
+            } catch(e) {
+                if(existing)throw e;
+                primaryError=e;
+            }
+            if(primaryError) {
+                stage='备用蒙版写回';
+                try { state=makeMaskFromAlpha(doc,copy,alpha); }
+                catch(e) { throw Error('应用图像：'+primaryError.message+'；从选区创建：'+e.message); }
+                if(state==='flat' || (primaryError.message==='Photoshop 蒙版只包含单一灰度。' && state==='unknown')) {
+                    throw Error('备用写回后仍无法确认蒙版包含有效内容。');
+                }
+            }
             selectRGB(doc);
             selectLayer(source.id);
             stage='创建灰色填充层';gray=createGrayBackground(doc);gray.move(copy,ElementPlacement.PLACEAFTER);
@@ -165,7 +227,8 @@ var BEN3PS = (function () {
             if(selection)doc.selection.load(selection,SelectionType.REPLACE);
             alpha.remove();alpha=null;if(selection){selection.remove();selection=null;}
             stage='准备修整蒙版';readyToPaint(doc,copy);
-            p.result='{"ok":true}';
+            p.success=true;
+            p.result='{"ok":true,"verified":'+(state==='varied')+'}';
         } catch(e) {
             if(maskDoc)try{maskDoc.close(SaveOptions.DONOTSAVECHANGES);}catch(_){}
             p.result=fail(e);
@@ -177,7 +240,7 @@ var BEN3PS = (function () {
             var doc=null;for(var i=0;i<app.documents.length;i++)if(app.documents[i].id===did)doc=app.documents[i];
             if(!doc)throw Error('原文档已关闭，未写入结果。');
             if(!captured || captured.token!==history || captured.documentId!==did || captured.layerId!==lid)throw Error('面板会话已改变，请重新抠图。');
-            if(doc.activeHistoryState!=captured.state || doc.historyStates.length!==captured.count || doc.width.as('px')!==captured.width || doc.height.as('px')!==captured.height)throw Error('处理期间原文档发生变化，为避免错位没有写入。请重新抠图。');
+            if(doc.activeHistoryState!=captured.state || doc.historyStates.length!==captured.count || width(doc)!==captured.width || height(doc)!==captured.height)throw Error('处理期间原文档发生变化，为避免错位没有写入。请重新抠图。');
             if(doc.quickMaskMode===true)throw Error('请退出快速蒙版模式，再重新抠图。');
             app.activeDocument=doc;
             var before=doc.activeHistoryState,previousLayer=doc.activeLayer.id,previousChannels=doc.activeChannels;
@@ -188,7 +251,7 @@ var BEN3PS = (function () {
                 if(!pending.result)throw Error('Photoshop 未执行蒙版写回。');
             } catch(e) { pending.result=fail(e); }
             var result=pending.result;
-            if(result!=='{"ok":true}') {
+            if(!pending.success) {
                 try {
                     app.activeDocument=doc;doc.activeHistoryState=before;
                     selectLayer(previousLayer);doc.activeChannels=previousChannels;

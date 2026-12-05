@@ -68,12 +68,33 @@
             lines.push('FAIL '+name+' · '+e.message+(e.line ? ' · '+e.line : ''));
         } finally {doc.close(SaveOptions.DONOTSAVECHANGES);}
     }
+    function runWideCanvas() {
+        var doc=app.documents.add(9000,3000,72,'BEN3 自检大画布',NewDocumentMode.RGB,DocumentFill.WHITE);
+        var exported=null;
+        try {
+            var file=new File(folder.fsName+'/wide.png');
+            var capture=parse(BEN3PS.exportLayer(file.fsName));
+            exported=app.open(file);
+            if(capture.width!==9000 || capture.height!==3000 ||
+                    capture.inputWidth!==2048 || capture.inputHeight!==683 ||
+                    Math.round(exported.width.as('px'))!==capture.inputWidth ||
+                    Math.round(exported.height.as('px'))!==capture.inputHeight) {
+                throw Error('原画布或导出预览尺寸不正确。');
+            }
+            lines.push('PASS 9000 × 3000 export → 2048 × 683 inference preview');
+        } catch(e) {lines.push('FAIL wide canvas · '+e.message);}
+        finally {
+            if(exported)exported.close(SaveOptions.DONOTSAVECHANGES);
+            doc.close(SaveOptions.DONOTSAVECHANGES);
+        }
+    }
     try {
         if(!folder.create())throw Error('无法创建自检临时目录。');
         app.displayDialogs=DialogModes.NO;app.preferences.rulerUnits=Units.PIXELS;
         $.evalFile(new File(base.fsName+'/extension/jsx/host.jsx'));
         runCase('RGB 8-bit Background',BitsPerChannelType.EIGHT,'background',true);
         runCase('RGB 16-bit locked layer',BitsPerChannelType.SIXTEEN,'pixels',false);
+        runWideCanvas();
     } catch(e) {lines.push('FAIL '+e.message);}
     finally {
         if(oldDocument)app.activeDocument=oldDocument;
