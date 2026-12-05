@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, '../extension/jsx/host.jsx'), 'utf8');
 
-function run({existing = false, retry = false, writeFails = false, silentWrite = false, testEdge = false, maskPixels}) {
+function run({existing = false, retry = false, writeFails = false, silentWrite = false, testEdge = false, edges, maskPixels}) {
   const trace = [];
   const size = {as: () => 32};
   const history = {name: 'Original'};
@@ -87,6 +87,9 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
         if(!silentWrite)copy.maskPixels = maskPixels;
       } else if (event === 'Mk  ' && d.null.className === 'contentLayer') {
         doc.activeLayer = {move() {}};
+      } else if (event === 'Mdn ') {
+        assert.equal(activeChannel,'Msk ');
+        trace.push(['median',d['Rds ']]);
       } else if (event === 'maximum' || event === 'minimum') {
         assert.equal(activeChannel,'Msk ');
         assert.equal(d.preserveShape,'roundness');
@@ -104,7 +107,7 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
   vm.runInContext(code, env);
   const capture = JSON.parse(env.BEN3PS.exportLayer('input.png'));
   assert.equal(capture.ok, true, capture.error);
-  const result = JSON.parse(env.BEN3PS.applyMask('mask.png', 1, 7, capture.history));
+  const result = JSON.parse(env.BEN3PS.applyMask('mask.png', 1, 7, capture.history, edges));
   assert.equal(result.ok, !writeFails, result.error);
   assert.equal(source.allLocked, true);
   assert.equal(source.visible, writeFails);
@@ -121,16 +124,20 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
   }
   assert.equal(trace.filter(item => item === 'make').length, existing ? 0 : retry || silentWrite ? 2 : 1);
   assert.equal(trace.includes('load-alpha'),silentWrite);
+  if (edges) {
+    assert.deepEqual(trace.slice(-4),[['median',1],['minimum',1],['feather',0.8],'remove-alpha']);
+    assert.equal(doc.activeHistoryState.name,'BEN3 本地抠图');
+  }
   if (testEdge) {
-    assert.equal(JSON.parse(env.BEN3PS.refineMask(0.8,2)).ok,true);
+    assert.equal(JSON.parse(env.BEN3PS.refineMask(0.8,2,1)).ok,true);
     assert.equal(JSON.parse(env.BEN3PS.refineMask(0,-1)).ok,true);
     assert.equal(JSON.parse(env.BEN3PS.refineMask(2,0)).ok,true);
-    assert.deepEqual(trace.slice(-5),[['maximum',2],['feather',0.8],['minimum',1],['feather',0],['feather',2]]);
+    assert.deepEqual(trace.slice(-6),[['median',1],['maximum',2],['feather',0.8],['minimum',1],['feather',0],['feather',2]]);
     assert.equal(JSON.parse(env.BEN3PS.refineMask(1,100)).ok,false);
   }
 }
 
-run({testEdge: true, maskPixels: [0, 90, 255]});
+run({testEdge: true, edges: {smooth:1, feather:0.8, shift:-1}, maskPixels: [0, 90, 255]});
 run({retry: true, maskPixels: [0, 20, 90]});
 run({existing: true, maskPixels: [0, 64, 255]});
 run({existing: true, writeFails: true, maskPixels: [0, 64, 255]});

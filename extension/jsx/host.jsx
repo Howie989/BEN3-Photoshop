@@ -227,6 +227,10 @@ var BEN3PS = (function () {
                     throw Error('备用写回后仍无法确认蒙版包含有效内容。');
                 }
             }
+            if(p.edges) {
+                var refinedState=applyRefinement(doc,copy.id,p.edges);
+                if(refinedState)state=refinedState;
+            }
             selectRGB(doc);
             selectLayer(source.id);
             stage='创建灰色填充层';gray=createGrayBackground(doc);gray.move(copy,ElementPlacement.PLACEAFTER);
@@ -241,9 +245,10 @@ var BEN3PS = (function () {
             p.result=fail(e);
         } finally { app.displayDialogs=dialogs; }
     }
-    function applyMask(file,did,lid,history) {
+    function applyMask(file,did,lid,history,edges) {
         try {
             stage='检查写回目标';
+            if(edges!=null)validateEdges(edges);
             var doc=null;for(var i=0;i<app.documents.length;i++)if(app.documents[i].id===did)doc=app.documents[i];
             if(!doc)throw Error('原文档已关闭，未写入结果。');
             if(!captured || captured.token!==history || captured.documentId!==did || captured.layerId!==lid)throw Error('面板会话已改变，请重新抠图。');
@@ -252,7 +257,7 @@ var BEN3PS = (function () {
             app.activeDocument=doc;
             var before=doc.activeHistoryState,previousLayer=doc.activeLayer.id,previousChannels=doc.activeChannels;
             selectLayer(lid);
-            pending={file:file,history:history,result:null};
+            pending={file:file,history:history,edges:edges,result:null};
             try {
                 doc.suspendHistory('BEN3 本地抠图','BEN3PS.commit()');
                 if(!pending.result)throw Error('Photoshop 未执行蒙版写回。');
@@ -268,38 +273,58 @@ var BEN3PS = (function () {
             return result;
         }catch(e){pending=null;captured=null;return fail(e);}
     }
+    function validateEdges(edges) {
+        var feather=edges.feather, shift=edges.shift, smooth=edges.smooth;
+        if(typeof feather!=='number' || !isFinite(feather) || feather<0 || feather>30 ||
+           typeof shift!=='number' || shift!==Math.round(shift) || Math.abs(shift)>30 ||
+           typeof smooth!=='number' || smooth!==Math.round(smooth) || smooth<0 || smooth>20) {
+            throw Error('平滑须为 0–20 的整数，羽化须为 0–30，边缘偏移须为 −30 到 30 的整数。');
+        }
+    }
+    function applyRefinement(doc,layerId,edges) {
+        var state=null;
+        selectMask();
+        if(edges.smooth>0) {
+            stage='平滑蒙版';
+            var median=new ActionDescriptor();
+            median.putUnitDouble(c('Rds '),c('#Pxl'),edges.smooth);
+            executeAction(c('Mdn '),median,DialogModes.NO);
+        }
+        if(edges.shift!==0) {
+            stage=edges.shift>0?'扩展蒙版':'收缩蒙版';
+            var filter=new ActionDescriptor(), shape=s('preserveShape');
+            filter.putUnitDouble(c('Rds '),c('#Pxl'),Math.abs(edges.shift));
+            filter.putEnumerated(shape,shape,s('roundness'));
+            executeAction(s(edges.shift>0?'maximum':'minimum'),filter,DialogModes.NO);
+        }
+        if(edges.smooth>0 || edges.shift!==0) {
+            state=maskState(doc);
+            if(state==='flat')throw Error('调整后蒙版只剩单一灰度，请减小平滑或边缘偏移。');
+        }
+        stage='蒙版羽化';
+        var d=new ActionDescriptor(),r=new ActionReference(),props=new ActionDescriptor();
+        r.putIdentifier(c('Lyr '),layerId);
+        props.putUnitDouble(s('userMaskFeather'),c('#Pxl'),edges.feather);
+        d.putReference(c('null'),r);
+        d.putObject(c('T   '),c('Lyr '),props);
+        executeAction(c('setd'),d,DialogModes.NO);
+        return state;
+    }
     function commitRefinement() {
         var job=refinement, doc=app.activeDocument;
         try {
-            if(job.shift!==0) {
-                stage=job.shift>0?'扩展蒙版':'收缩蒙版';
-                var selection=saveSelection(doc);
-                selectMask();
-                var filter=new ActionDescriptor(), shape=s('preserveShape');
-                filter.putUnitDouble(c('Rds '),c('#Pxl'),Math.abs(job.shift));
-                filter.putEnumerated(shape,shape,s('roundness'));
-                executeAction(s(job.shift>0?'maximum':'minimum'),filter,DialogModes.NO);
-                if(maskState(doc)==='flat')throw Error('调整后蒙版只剩单一灰度，请减小边缘偏移。');
-                restoreSelection(doc,selection);
-            }
-            stage='蒙版羽化';
-            var d=new ActionDescriptor(),r=new ActionReference(),props=new ActionDescriptor();
-            r.putIdentifier(c('Lyr '),job.layerId);
-            props.putUnitDouble(s('userMaskFeather'),c('#Pxl'),job.feather);
-            d.putReference(c('null'),r);
-            d.putObject(c('T   '),c('Lyr '),props);
-            executeAction(c('setd'),d,DialogModes.NO);
+            var selection=job.edges.smooth>0 || job.edges.shift!==0 ? saveSelection(doc) : null;
+            applyRefinement(doc,job.layerId,job.edges);
+            restoreSelection(doc,selection);
             selectMask();
             job.result='{"ok":true}';
         } catch(e) { job.result=fail(e); }
     }
-    function refineMask(feather,shift) {
+    function refineMask(feather,shift,smooth) {
         try {
             stage='检查修边目标';
-            if(typeof feather!=='number' || !isFinite(feather) || feather<0 || feather>30 ||
-                typeof shift!=='number' || shift!==Math.round(shift) || Math.abs(shift)>30) {
-                throw Error('羽化须为 0–30 px；边缘偏移须为 −30 到 30 的整数。');
-            }
+            var edges={feather:feather,shift:shift,smooth:smooth===undefined?0:smooth};
+            validateEdges(edges);
             if(!app.documents.length)throw Error('请先打开一张图。');
             var doc=app.activeDocument, layer=doc.activeLayer;
             if(doc.quickMaskMode===true)throw Error('请先退出快速蒙版模式。');
@@ -307,7 +332,7 @@ var BEN3PS = (function () {
             if(!layerFlag(layer.id,'hasUserMask',false))throw Error('请选择带像素蒙版的图层，例如 BEN3 抠图结果层。');
             if(!layerFlag(layer.id,'userMaskEnabled',true))throw Error('请先启用当前图层的蒙版。');
             var before=doc.activeHistoryState;
-            refinement={layerId:layer.id,feather:feather,shift:shift,result:null};
+            refinement={layerId:layer.id,edges:edges,result:null};
             try {
                 doc.suspendHistory('BEN3 蒙版修边','BEN3PS.commitRefinement()');
                 if(!refinement.result)throw Error('Photoshop 未执行修边。');

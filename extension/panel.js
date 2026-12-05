@@ -10,8 +10,26 @@ const $ = id => document.getElementById(id);
 function status(t) { $('status').textContent = t; }
 function state(v) {
   busy = v;
-  ['run','check','device','refine','feather','edge-shift'].forEach(id => { $(id).disabled = v; });
+  ['run','check','device','refine','smooth','feather','edge-shift','auto-refine'].forEach(id => { $(id).disabled = v; });
   $('cancel').disabled = !v;
+}
+function edgeSettings() {
+  const settings = {
+    smooth: parseFloat($('smooth').value),
+    feather: parseFloat($('feather').value),
+    shift: parseFloat($('edge-shift').value)
+  };
+  if (!Number.isInteger(settings.smooth) || settings.smooth < 0 || settings.smooth > 20 ||
+      !Number.isFinite(settings.feather) || settings.feather < 0 || settings.feather > 30 ||
+      !Number.isInteger(settings.shift) || Math.abs(settings.shift) > 30) {
+    throw Error('平滑输入 0–20 的整数，羽化输入 0–30，边缘偏移输入 −30 到 30 的整数。');
+  }
+  return settings;
+}
+function edgeSummary(settings) {
+  const {smooth, feather, shift} = settings;
+  const edge = shift ? ' · ' + (shift > 0 ? '扩展 ' : '收缩 ') + Math.abs(shift) + ' px' : '';
+  return '平滑 ' + smooth + ' px · 羽化 ' + feather + ' px' + edge;
 }
 function config() {
   if (!fs.existsSync(configPath)) throw Error('尚未安装。请先运行安装.cmd，然后重新打开面板。');
@@ -54,6 +72,7 @@ async function check() {
 async function run() {
   if (busy) return; state(true); let dir = null;
   try {
+    const edges = $('auto-refine').checked ? edgeSettings() : null;
     const c = config(); dir = fs.mkdtempSync(path.join(os.tmpdir(), 'BEN3-PS-'));
     const input = path.join(dir, 'input.png'), output = path.join(dir, 'mask.png');
     status('读取选中图层…');
@@ -62,12 +81,13 @@ async function run() {
       '--device', $('device').value, '--input-size', String(capture.inputWidth), String(capture.inputHeight),
       '--canvas-size', String(capture.width), String(capture.height)]);
     if (!fs.existsSync(output)) throw Error('没有生成蒙版文件。');
-    status('将蒙版写回 Photoshop…');
-    const result = await jsx('BEN3PS.applyMask(' + JSON.stringify(output) + ',' + capture.documentId + ',' + capture.layerId + ',' + JSON.stringify(capture.history) + ')');
+    status(edges ? '正在修边并生成蒙版…' : '将蒙版写回 Photoshop…');
+    const result = await jsx('BEN3PS.applyMask(' + [output,capture.documentId,capture.layerId,capture.history,edges].map(value => JSON.stringify(value)).join(',') + ')');
     const device = r.precision || r.device;
     const fallback = r.fallback_from && r.fallback_from.length ? '（自动回退）' : '';
     const details = '完成 · ' + device + fallback + ' · ' + r.seconds + ' 秒\n蒙版 ' + r.mask_size.join(' × ') + ' · 灰度 ' + r.mask_range.join('–');
-    status(details + '\n' + (result.verified ? '已选中蒙版并切换画笔，可直接修边。' : '已写入蒙版，请检查缩略图。本机 Photoshop 未返回可用的蒙版像素统计。'));
+    const refined = edges ? '\n已应用修边 · ' + edgeSummary(edges) : '';
+    status(details + refined + '\n' + (result.verified ? '已选中蒙版并切换画笔，可直接修边。' : '已写入蒙版，请检查缩略图。本机 Photoshop 未返回可用的蒙版像素统计。'));
   } catch (e) { status(e.message); }
   finally {
     if (dir) { ['input.png','mask.png','mask.part.png'].forEach(f=> { try { fs.unlinkSync(path.join(dir,f)); } catch (_) {} }); try { fs.rmdirSync(dir); } catch (_) {} }
@@ -76,21 +96,13 @@ async function run() {
 }
 async function refine() {
   if (busy) return;
-  const feather = parseFloat($('feather').value);
-  const shift = parseFloat($('edge-shift').value);
-  if (!Number.isFinite(feather) || feather < 0 || feather > 30 ||
-      !Number.isInteger(shift) || Math.abs(shift) > 30) {
-    status('羽化请输入 0–30 px；边缘偏移请输入 −30 到 30 的整数。');
-    return;
-  }
   state(true);
   $('cancel').disabled = true;
   try {
+    const edges = edgeSettings();
     status('正在调整当前图层蒙版…');
-    await jsx('BEN3PS.refineMask(' + feather + ',' + shift + ')');
-    $('edge-shift').value = '0';
-    const edge = shift ? ' · ' + (shift > 0 ? '扩展 ' : '收缩 ') + Math.abs(shift) + ' px' : '';
-    status('修边已应用 · 羽化 ' + feather + ' px' + edge + '\n可在 Photoshop 中撤销。');
+    await jsx('BEN3PS.refineMask(' + edges.feather + ',' + edges.shift + ',' + edges.smooth + ')');
+    status('修边已应用 · ' + edgeSummary(edges) + '\n可在 Photoshop 中撤销。');
   } catch (e) { status(e.message); }
   finally { state(false); }
 }

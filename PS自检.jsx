@@ -18,12 +18,16 @@
         r.putIdentifier(charIDToTypeID('Lyr '),layer.id);
         return executeActionGet(r).getBoolean(key);
     }
-    function writeFixture(file, value) {
+    function writeFixture(file, value, speck) {
         var mask=app.documents.add(96,64,72,'BEN3 自检蒙版',NewDocumentMode.GRAYSCALE,DocumentFill.WHITE);
         try {
             var ink=new SolidColor();ink.gray.gray=value;
             mask.selection.select([[0,0],[64,0],[64,64],[0,64]]);
             mask.selection.fill(ink);mask.selection.deselect();
+            if(speck) {
+                mask.selection.select([[80,32],[81,32],[81,33],[80,33]]);
+                mask.selection.fill(ink);mask.selection.deselect();
+            }
             mask.saveAs(file,new PNGSaveOptions(),true,Extension.LOWERCASE);
         } finally {mask.close(SaveOptions.DONOTSAVECHANGES);}
     }
@@ -42,17 +46,18 @@
                 source.allLocked=true;
             }
             var input=new File(folder.fsName+'/input.png'), file=new File(folder.fsName+'/mask.png');
-            writeFixture(file,100);
+            writeFixture(file,100,true);
             app.activeDocument=doc;
             var capture=parse(BEN3PS.exportLayer(input.fsName));
             if(!input.exists)throw Error('没有导出临时 PNG。');
-            parse(BEN3PS.applyMask(file.fsName,capture.documentId,capture.layerId,capture.history));
+            parse(BEN3PS.applyMask(file.fsName,capture.documentId,capture.layerId,capture.history,
+                {smooth:1,feather:0,shift:0}));
             var copy=doc.activeLayer;
             if(doc.layers.length!==3 || doc.layers[1].name!=='检查背景' || source.visible)throw Error('三层结构或原图保护失败。');
             if(!flag(copy,'hasUserMask') || app.currentTool!=='paintbrushTool')throw Error('缺少蒙版或未切换画笔。');
             // Sample visible pixels with RGB targeted. Mask is dark on the left and white on the right.
             doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
-            if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('蒙版黑白方向或灰色填充错误。');
+            if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('蒙版方向、灰色填充或输出平滑错误。');
             if(reuseMask) {
                 capture=parse(BEN3PS.exportLayer(input.fsName));
                 writeFixture(file,75);

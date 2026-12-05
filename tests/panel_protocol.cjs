@@ -13,8 +13,13 @@ try {
   const adobe={getSystemPath:()=>tmp,evalScript:(code, cb)=>{
     if(code.startsWith('BEN3PS.ping'))return cb('{"ok":true,"version":"27.11"}');
     if(code.startsWith('BEN3PS.exportLayer')) {const file=JSON.parse(code.slice(code.indexOf('(')+1,-1));fs.writeFileSync(file,'input');return cb('{"ok":true,"documentId":3,"layerId":7,"history":"token","width":9000,"height":3000,"inputWidth":2048,"inputHeight":683}');}
-    if(code.startsWith('BEN3PS.applyMask')) {applied++;return cb('{"ok":true,"verified":true}');}
-    if(code==='BEN3PS.refineMask(0.8,-1)')return cb('{"ok":true}');
+    if(code.startsWith('BEN3PS.applyMask')) {
+      const args=JSON.parse('['+code.slice(code.indexOf('(')+1,-1)+']');
+      assert.deepEqual(args[4],el('auto-refine').checked ? {smooth:1,feather:0.8,shift:-1} : null);
+      applied++;
+      return cb('{"ok":true,"verified":true}');
+    }
+    if(code==='BEN3PS.refineMask(0.8,-1,1)')return cb('{"ok":true}');
     throw Error(code);
   }};
   function fakeSpawn(executable,args,options) {
@@ -37,9 +42,10 @@ try {
   async function settle() {for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r));}
   (async()=>{
     await settle();assert.match(el('status').textContent,/连接正常/);assert.match(el('status').textContent,/中文环境就绪/);assert.equal(el('device').value,'cpu');
-    mode='success';await el('run').onclick();assert.equal(applied,1);assert.match(el('status').textContent,/完成/);assert.equal(el('run').disabled,false);
-    el('feather').value='0.8';el('edge-shift').value='-1';
-    await el('refine').onclick();assert.match(el('status').textContent,/收缩 1 px/);assert.equal(el('edge-shift').value,'0');
+    mode='success';el('auto-refine').checked=true;
+    el('smooth').value='1';el('feather').value='0.8';el('edge-shift').value='-1';
+    await el('run').onclick();assert.equal(applied,1);assert.match(el('status').textContent,/已应用修边.*平滑 1 px/);assert.equal(el('run').disabled,false);
+    await el('refine').onclick();assert.match(el('status').textContent,/收缩 1 px/);assert.equal(el('edge-shift').value,'-1');
     mode='error';await el('run').onclick();assert.equal(applied,1);assert.match(el('status').textContent,/OOM test/);
     mode='cancel';const pending=el('run').onclick();await settle();el('cancel').onclick();await pending;assert.equal(applied,1);assert.equal(el('run').disabled,false);
     assert.equal(fs.readdirSync(os.tmpdir()).filter(n=>n.startsWith('BEN3-PS-')).length,0);
