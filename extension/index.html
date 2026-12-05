@@ -9,9 +9,24 @@ body>*{flex-shrink:0}
 #status{flex:1 0 64px;min-height:64px;max-height:none}
 @media(max-height:420px){body{padding:10px 14px}p{margin-bottom:8px}label{margin-top:8px}#run{margin-top:12px}#status{margin-top:10px}.foot{margin-top:10px}}
 .heading{display:flex;align-items:center;gap:8px}.heading img{width:28px;height:28px;flex-shrink:0}.heading h1{margin:0 0 4px}
+.edge-controls{margin:16px 0 0;padding:8px 10px 10px;border:1px solid #484848;border-radius:5px;min-width:0}
+.edge-controls legend{padding:0 5px;font-weight:600}
+.edge-values{display:flex;gap:8px}
+.edge-values label{flex:1;min-width:0;margin:0;font-size:12px}
+.edge-values input{display:block;width:100%;margin-top:4px;padding:6px 7px;color:#eee;background:#373737;border:1px solid #555;border-radius:4px;font:inherit}
+.edge-hint{margin:6px 0;color:#bbb;font-size:11px}
+#refine{padding:7px}
 </style></head><body>
 <div class="badge">LOCAL · OFFLINE</div><div class="heading"><img src="icons/ben3_x2.png" alt=""><h1>BEN3 本地抠图</h1></div><p>选中产品图层，生成可编辑蒙版。</p>
 <label for="device">运算设备</label><select id="device"><option value="auto">自动（优先 NVIDIA 显卡）</option><option value="cpu">CPU（显存不足时使用）</option></select>
 <button id="run">一键抠图</button><div class="row"><button id="cancel" disabled>取消处理</button><button id="check">检查环境</button></div>
+<fieldset class="edge-controls"><legend>蒙版修边</legend>
+  <div class="edge-values">
+    <label>羽化（px）<input id="feather" type="number" min="0" max="30" step="0.1" value="0.8"></label>
+    <label>边缘偏移（px）<input id="edge-shift" type="number" min="-30" max="30" step="1" value="0"></label>
+  </div>
+  <p class="edge-hint">选择带蒙版的图层。正值扩展，负值收缩。</p>
+  <button id="refine">应用修边</button>
+</fieldset>
 <div id="status">正在检查安装…</div><div class="foot">保留原图 · 支持撤销<br>处理完成即退出模型进程，释放显存。<br>首次使用：请先运行文件夹中的安装.cmd。</div>
 <script src="panel.js"></script></body></html>

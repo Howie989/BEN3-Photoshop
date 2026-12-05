@@ -62,6 +62,18 @@
                 doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
                 if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('旧蒙版没有保留。');
             }
+            parse(BEN3PS.refineMask(0,3));
+            doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
+            if(sample(doc,62)<240)throw Error('蒙版扩展方向或像素偏移错误。');
+            parse(BEN3PS.refineMask(0,-6));
+            doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
+            if(sample(doc,65)>140)throw Error('蒙版收缩方向或像素偏移错误。');
+            parse(BEN3PS.refineMask(1.2,0));
+            doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
+            var transition=sample(doc,67);
+            if(transition<=136 || transition>=248)throw Error('羽化后未产生过渡灰阶。');
+            parse(BEN3PS.refineMask(0,0));
+            lines.push('PASS 扩展、收缩与可恢复羽化 · '+name);
             if(doc.channels.length!==3)throw Error('临时 Alpha 通道未清理。');
             lines.push('PASS '+name);
         } catch(e) {

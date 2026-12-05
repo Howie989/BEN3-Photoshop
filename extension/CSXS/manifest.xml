@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="cn.xiaofeng.ben3" ExtensionBundleVersion="0.1.7" ExtensionBundleName="BEN3 本地抠图">
-  <ExtensionList><Extension Id="cn.xiaofeng.ben3.panel" Version="0.1.7"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="cn.xiaofeng.ben3" ExtensionBundleVersion="0.1.8" ExtensionBundleName="BEN3 本地抠图">
+  <ExtensionList><Extension Id="cn.xiaofeng.ben3.panel" Version="0.1.8"/></ExtensionList>
   <ExecutionEnvironment>
     <HostList><Host Name="PHXS" Version="[25.12,99.9]"/><Host Name="PHSP" Version="[25.12,99.9]"/></HostList>
     <LocaleList><Locale Code="All"/></LocaleList>

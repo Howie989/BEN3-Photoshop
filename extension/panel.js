@@ -8,7 +8,11 @@ const configPath = path.join(root, 'config.json');
 let child = null, busy = false, deviceInitialized = false;
 const $ = id => document.getElementById(id);
 function status(t) { $('status').textContent = t; }
-function state(v) { busy = v; $('run').disabled = v; $('check').disabled = v; $('cancel').disabled = !v; $('device').disabled = v; }
+function state(v) {
+  busy = v;
+  ['run','check','device','refine','feather','edge-shift'].forEach(id => { $(id).disabled = v; });
+  $('cancel').disabled = !v;
+}
 function config() {
   if (!fs.existsSync(configPath)) throw Error('尚未安装。请先运行安装.cmd，然后重新打开面板。');
   const c = JSON.parse(fs.readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
@@ -70,7 +74,28 @@ async function run() {
     state(false);
   }
 }
+async function refine() {
+  if (busy) return;
+  const feather = parseFloat($('feather').value);
+  const shift = parseFloat($('edge-shift').value);
+  if (!Number.isFinite(feather) || feather < 0 || feather > 30 ||
+      !Number.isInteger(shift) || Math.abs(shift) > 30) {
+    status('羽化请输入 0–30 px；边缘偏移请输入 −30 到 30 的整数。');
+    return;
+  }
+  state(true);
+  $('cancel').disabled = true;
+  try {
+    status('正在调整当前图层蒙版…');
+    await jsx('BEN3PS.refineMask(' + feather + ',' + shift + ')');
+    $('edge-shift').value = '0';
+    const edge = shift ? ' · ' + (shift > 0 ? '扩展 ' : '收缩 ') + Math.abs(shift) + ' px' : '';
+    status('修边已应用 · 羽化 ' + feather + ' px' + edge + '\n可在 Photoshop 中撤销。');
+  } catch (e) { status(e.message); }
+  finally { state(false); }
+}
 $('run').onclick = run;
+$('refine').onclick = refine;
 $('cancel').onclick = () => { if (child) { status('正在取消…'); child.kill(); } };
 $('check').onclick = check;
 window.addEventListener('beforeunload', () => { if(child) child.kill(); });

@@ -1,6 +1,6 @@
 /* ExtendScript ES3. Original layer is preserved; result gets a mask and gray check background. */
 var BEN3PS = (function () {
-    var pending = null, captured = null, stage = '';
+    var pending = null, refinement = null, captured = null, stage = '';
     function c(s) { return charIDToTypeID(s); }
     function s(v) { return stringIDToTypeID(v); }
     function quote(v) { return '"' + String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\t/g,'\\t') + '"'; }
@@ -99,6 +99,19 @@ var BEN3PS = (function () {
         d.putObject(c('T   '),c('Lyr '),properties);
         executeAction(c('setd'),d,DialogModes.NO);
     }
+    function saveSelection(doc) {
+        try { var bounds=doc.selection.bounds; }catch(_) { return null; }
+        if(!bounds)return null;
+        var channel=doc.channels.add();
+        doc.selection.store(channel);
+        doc.selection.deselect();
+        return channel;
+    }
+    function restoreSelection(doc, channel) {
+        if(!channel)return;
+        doc.selection.load(channel,SelectionType.REPLACE);
+        channel.remove();
+    }
     function createGrayBackground(doc) {
         var d=new ActionDescriptor(),r=new ActionReference(),content=new ActionDescriptor(),color=new ActionDescriptor();
         r.putClass(s('contentLayer'));d.putReference(c('null'),r);
@@ -168,13 +181,7 @@ var BEN3PS = (function () {
         try {
             app.displayDialogs=DialogModes.NO;
             stage='保存选区';
-            var hadSelection=false;
-            try { hadSelection=!!doc.selection.bounds; }catch(_){}
-            if(hadSelection) {
-                selection=doc.channels.add();
-                doc.selection.store(selection);
-                doc.selection.deselect();
-            }
+            selection=saveSelection(doc);
             stage='读取蒙版';maskDoc=app.open(new File(p.file));
             if(width(maskDoc)!==width(doc) || height(maskDoc)!==height(doc)) {
                 throw Error('蒙版 '+width(maskDoc)+' × '+height(maskDoc)+'，原画布 '+width(doc)+' × '+height(doc)+'。尺寸不同，未写入。');
@@ -224,8 +231,8 @@ var BEN3PS = (function () {
             selectLayer(source.id);
             stage='创建灰色填充层';gray=createGrayBackground(doc);gray.move(copy,ElementPlacement.PLACEAFTER);
             setVisible(source,false);
-            if(selection)doc.selection.load(selection,SelectionType.REPLACE);
-            alpha.remove();alpha=null;if(selection){selection.remove();selection=null;}
+            restoreSelection(doc,selection);
+            alpha.remove();alpha=null;
             stage='准备修整蒙版';readyToPaint(doc,copy);
             p.success=true;
             p.result='{"ok":true,"verified":'+(state==='varied')+'}';
@@ -261,6 +268,56 @@ var BEN3PS = (function () {
             return result;
         }catch(e){pending=null;captured=null;return fail(e);}
     }
+    function commitRefinement() {
+        var job=refinement, doc=app.activeDocument;
+        try {
+            if(job.shift!==0) {
+                stage=job.shift>0?'扩展蒙版':'收缩蒙版';
+                var selection=saveSelection(doc);
+                selectMask();
+                var filter=new ActionDescriptor(), shape=s('preserveShape');
+                filter.putUnitDouble(c('Rds '),c('#Pxl'),Math.abs(job.shift));
+                filter.putEnumerated(shape,shape,s('roundness'));
+                executeAction(s(job.shift>0?'maximum':'minimum'),filter,DialogModes.NO);
+                if(maskState(doc)==='flat')throw Error('调整后蒙版只剩单一灰度，请减小边缘偏移。');
+                restoreSelection(doc,selection);
+            }
+            stage='蒙版羽化';
+            var d=new ActionDescriptor(),r=new ActionReference(),props=new ActionDescriptor();
+            r.putIdentifier(c('Lyr '),job.layerId);
+            props.putUnitDouble(s('userMaskFeather'),c('#Pxl'),job.feather);
+            d.putReference(c('null'),r);
+            d.putObject(c('T   '),c('Lyr '),props);
+            executeAction(c('setd'),d,DialogModes.NO);
+            selectMask();
+            job.result='{"ok":true}';
+        } catch(e) { job.result=fail(e); }
+    }
+    function refineMask(feather,shift) {
+        try {
+            stage='检查修边目标';
+            if(typeof feather!=='number' || !isFinite(feather) || feather<0 || feather>30 ||
+                typeof shift!=='number' || shift!==Math.round(shift) || Math.abs(shift)>30) {
+                throw Error('羽化须为 0–30 px；边缘偏移须为 −30 到 30 的整数。');
+            }
+            if(!app.documents.length)throw Error('请先打开一张图。');
+            var doc=app.activeDocument, layer=doc.activeLayer;
+            if(doc.quickMaskMode===true)throw Error('请先退出快速蒙版模式。');
+            singleLayer();
+            if(!layerFlag(layer.id,'hasUserMask',false))throw Error('请选择带像素蒙版的图层，例如 BEN3 抠图结果层。');
+            if(!layerFlag(layer.id,'userMaskEnabled',true))throw Error('请先启用当前图层的蒙版。');
+            var before=doc.activeHistoryState;
+            refinement={layerId:layer.id,feather:feather,shift:shift,result:null};
+            try {
+                doc.suspendHistory('BEN3 蒙版修边','BEN3PS.commitRefinement()');
+                if(!refinement.result)throw Error('Photoshop 未执行修边。');
+            } catch(e) { refinement.result=fail(e); }
+            if(refinement.result!=='{"ok":true}')doc.activeHistoryState=before;
+            return refinement.result;
+        } catch(e) { return fail(e); }
+        finally { refinement=null; }
+    }
     function ping(){return '{"ok":true,"version":'+quote(app.version)+'}';}
-    return {exportLayer:exportLayer,applyMask:applyMask,commit:commit,ping:ping};
+    return {exportLayer:exportLayer,applyMask:applyMask,commit:commit,refineMask:refineMask,
+        commitRefinement:commitRefinement,ping:ping};
 })();
