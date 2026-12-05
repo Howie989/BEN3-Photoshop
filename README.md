@@ -2,7 +2,7 @@
 
 Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙版，不需要启动 ComfyUI，不上传产品图片。
 
-**当前版本：0.1.3 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
+**当前版本：0.1.4 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
 
 ## 功能
 
@@ -15,7 +15,9 @@ Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙�
 
 ## 系统要求
 
-- Windows 64 位；主要开发环境为 Photoshop 2026，CEP 面板声明最低 PS 25.12。
+面板配有“帽子＋透明棋盘格”专用图标，包含普通和高分屏尺寸。
+
+- Windows 64 位；CEP 12 面板声明最低 PS 25.12（2024 的后期版本），包含 Photoshop 2025（26.x）和 2026（27.x）。主要开发环境为 Photoshop 2026；2025 的完整抠图流程仍需在目标电脑验收。
 - 已有可用 Python＋PyTorch 环境可直接复用；否则需要标准的 64 位 Python 3.10–3.13，安装器会在项目 `.venv` 内自动安装推理依赖。也可以将独立运行环境放在 `runtime/python.exe`。
 - NVIDIA GPU 为可选项；CUDA 是否可用取决于驱动与 PyTorch 安装。无可用 CUDA 时采用 CPU；显存不足也可在面板选择 CPU。
 - 支持 RGB、8/16 位文档，单个产品图层；剪贴组合建议先转为智能对象。
@@ -41,6 +43,8 @@ powershell -ExecutionPolicy Bypass -File .\Install.ps1 -PythonPath "你的Python
 基础环境必须采用标准 Windows 的 `nt` 安装布局。Inkscape/MSYS2 自带 Python 即使能导入 `venv` 也不会被选为基础环境。此前创建的无效 `.venv` 会保留为 `.venv.incompatible-*` 后重建，不需要手动删除。指定 CPU 时，安装自检与面板首次打开也会采用 CPU。
 
 安装会下载官方代码及模型，先执行真实推理自检，成功后才复制 Photoshop 面板。完成后重启 PS，在 **窗口 → 扩展功能（旧版）→ BEN3 本地抠图** 打开。
+
+面板支持拖动边框调整宽高，内容高度可在 240–3840 像素范围内调整；状态区随面板伸缩，缩小时可滚动查看内容。停靠在其他面板旁边时，请拖动面板组的分隔线；若受其他面板的最小尺寸限制，可先拖出为浮动面板再调整。已安装用户运行 `更新插件.cmd`，保存文件并重启 Photoshop 后生效，无需重新下载模型。若 PS 保留了旧工作区尺寸，可先关闭面板，再从菜单重新打开。
 
 这是未签名自用 CEP 面板；安装器设置当前用户 `HKCU\Software\Adobe\CSXS.12\PlayerDebugMode=1` 以加载面板，插件面板本身不需要管理员权限；缺少微软 VC++ 系统运行库时，需要允许 Windows 管理员安装确认。不修改全系统脚本执行策略。请保留项目文件夹，移动位置后重新安装以更新路径。
 

@@ -3,8 +3,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <style>
 *{box-sizing:border-box}body{margin:0;padding:22px 18px;background:#292929;color:#eee;font:13px/1.6 'Microsoft YaHei',sans-serif}h1{font-size:21px;margin:0 0 4px}p{margin:0 0 18px;color:#bbb}.badge{color:#93c5fd;font-size:11px;letter-spacing:1px}label{display:block;margin:14px 0 6px}select,button{width:100%;padding:10px;border-radius:5px;border:1px solid #555;background:#373737;color:#eee;font:inherit}button{cursor:pointer}#run{background:#357bd8;border-color:#357bd8;margin:20px 0 10px;font-weight:600}button:disabled{opacity:.45;cursor:default}.row{display:flex;gap:8px}.row button{width:50%;font-size:12px;padding:7px}#status{margin-top:18px;padding:10px;background:#222;border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#d0d0d0;max-height:220px;overflow:auto}.foot{font-size:11px;margin-top:16px;color:#999}
+html{height:100%;overflow:hidden}
+body{height:100%;display:flex;flex-direction:column;overflow:auto;padding:16px 18px}
+body>*{flex-shrink:0}
+#status{flex:1 0 64px;min-height:64px;max-height:none}
+@media(max-height:420px){body{padding:10px 14px}p{margin-bottom:8px}label{margin-top:8px}#run{margin-top:12px}#status{margin-top:10px}.foot{margin-top:10px}}
+.heading{display:flex;align-items:center;gap:8px}.heading img{width:28px;height:28px;flex-shrink:0}.heading h1{margin:0 0 4px}
 </style></head><body>
-<div class="badge">LOCAL · OFFLINE</div><h1>BEN3 本地抠图</h1><p>选中产品图层，生成可编辑蒙版。</p>
+<div class="badge">LOCAL · OFFLINE</div><div class="heading"><img src="icons/ben3_x2.png" alt=""><h1>BEN3 本地抠图</h1></div><p>选中产品图层，生成可编辑蒙版。</p>
 <label for="device">运算设备</label><select id="device"><option value="auto">自动（优先 NVIDIA 显卡）</option><option value="cpu">CPU（显存不足时使用）</option></select>
 <button id="run">一键抠图</button><div class="row"><button id="cancel" disabled>取消处理</button><button id="check">检查环境</button></div>
 <div id="status">正在检查安装…</div><div class="foot">保留原图 · 支持撤销<br>处理完成即退出模型进程，释放显存。<br>首次使用：请先运行文件夹中的安装.cmd。</div>
