@@ -4,6 +4,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout, nullcontext
+from io import StringIO
+from types import SimpleNamespace
 from PIL import Image
 
 WORKER = Path(__file__).resolve().parents[1] / 'backend' / 'worker.py'
@@ -38,6 +41,42 @@ class WorkerTests(unittest.TestCase):
         for value in (0, 128, 255):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, '有效抠图蒙版'):
                 worker.mask_range(Image.new('L', (8, 8), value))
+
+    def test_automatic_mode_recovers_from_flat_cuda_masks_and_oom(self):
+        class OutOfMemoryError(RuntimeError):
+            pass
+
+        torch = SimpleNamespace(inference_mode=nullcontext,
+                                cuda=SimpleNamespace(OutOfMemoryError=OutOfMemoryError, empty_cache=lambda: None))
+        image = Image.new('RGB', (8, 8))
+        for fp32_result, precision, attempts in (
+            ('valid', 'CUDA FP32', [('cuda', True), ('cuda', False)]),
+            ('flat', 'CPU', [('cuda', True), ('cuda', False), ('cpu', False)]),
+            ('oom', 'CPU', [('cuda', True), ('cpu', False)]),
+        ):
+            with self.subTest(fp32_result=fp32_result), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                used = []
+
+                class Model:
+                    def __init__(self, checkpoint, device, use_fp16):
+                        self.mode = (device, use_fp16)
+                        used.append(self.mode)
+
+                    def inference(self, image):
+                        mask = Image.new('L', image.size, 0)
+                        if self.mode == ('cuda', True) and fp32_result == 'oom':
+                            raise OutOfMemoryError('CUDA out of memory')
+                        if self.mode == ('cpu', False) or (self.mode == ('cuda', False) and fp32_result == 'valid'):
+                            mask.paste(255, (4, 0, 8, 8))
+                        return None, mask
+
+                mask, extrema, _, used_precision, _ = worker.infer_with_fallback(
+                    Model, torch, 'checkpoint.pth', image, (12, 10), 'cuda'
+                )
+                self.assertEqual(used, attempts)
+                self.assertEqual(used_precision, precision)
+                self.assertEqual(mask.size, (12, 10))
+                self.assertEqual(extrema, (0, 255))
 
     def test_mismatched_export_is_not_stretched(self):
         with tempfile.TemporaryDirectory() as directory:

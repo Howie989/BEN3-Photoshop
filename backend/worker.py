@@ -48,12 +48,67 @@ def normalize_mask(mask, size):
     return mask
 
 
+class FlatMaskError(ValueError):
+    pass
+
+
 def mask_range(mask):
     low, high = mask.getextrema()
     if low == high:
         detail = {0: '全黑，未检测到前景', 255: '全白，未分离出背景'}.get(low, f'像素均为 {low}')
-        raise ValueError(f'BEN3 未得到有效抠图蒙版（{detail}）。请检查选中图层或尝试面板的 CPU 模式。')
+        raise FlatMaskError(f'BEN3 未得到有效抠图蒙版（{detail}）。')
     return low, high
+
+
+def infer_mask(model_class, torch, checkpoint, image, canvas, device, use_fp16):
+    from PIL import Image
+    with contextlib.redirect_stdout(sys.stderr), torch.inference_mode():
+        model = model_class(str(checkpoint), device=device, use_fp16=use_fp16)
+        _, mask = model.inference(image)
+    if not isinstance(mask, Image.Image) or mask.size != image.size:
+        raise RuntimeError(f'BEN3 返回的蒙版与推理输入尺寸不一致（输入 {image.size}，蒙版 {getattr(mask, "size", None)}）。')
+    mask = normalize_mask(mask, canvas)
+    return mask, mask_range(mask)
+
+
+def infer_with_fallback(model_class, torch, checkpoint, image, canvas, device):
+    failures = []
+    use_fp16 = device == 'cuda'
+    while True:
+        label = ('CUDA FP16' if use_fp16 else 'CUDA FP32') if device == 'cuda' else 'CPU'
+        emit(status=f'正在抠图 · {label}…')
+        try:
+            mask, extrema = infer_mask(model_class, torch, checkpoint, image, canvas, device, use_fp16)
+            return mask, extrema, device.upper(), label, failures
+        except FlatMaskError as exc:
+            if device == 'cpu':
+                if not failures:
+                    raise
+                raise ValueError(f'已尝试 {" → ".join(failures)} → CPU。{exc}') from exc
+            reason = str(exc)
+            next_device, next_fp16 = ('cuda', False) if use_fp16 else ('cpu', False)
+        except RuntimeError as exc:
+            reason = str(exc)
+            gpu_error = isinstance(exc, torch.cuda.OutOfMemoryError) or any(
+                key in reason.lower() for key in ('out of memory', 'cuda', 'cudnn', 'cublas', 'cusolver')
+            )
+            if device != 'cuda' or not gpu_error:
+                if failures:
+                    raise RuntimeError(f'已尝试 {" → ".join(failures)} → {label}。{reason}') from exc
+                raise
+            next_device, next_fp16 = 'cpu', False
+
+        print(f'BEN3 {label}: {reason}', file=sys.stderr, flush=True)
+        failures.append(label)
+        # The failed attempt is out of scope before releasing its CUDA allocations.
+        gc.collect()
+        try:
+            torch.cuda.empty_cache()
+        except RuntimeError:
+            pass
+        emit(status='显卡结果无效，正在用全精度重试…' if next_device == 'cuda'
+             else '显卡未能完成抠图，正在自动切换为 CPU…')
+        device, use_fp16 = next_device, next_fp16
 
 
 def main():
@@ -78,7 +133,6 @@ def main():
     with contextlib.redirect_stdout(sys.stderr):
         import torch
         import transformers
-        from PIL import Image
         from ben3 import BEN3
     device = 'cuda' if args.device == 'auto' and torch.cuda.is_available() else 'cpu'
     if args.check:
@@ -91,16 +145,9 @@ def main():
     if min(canvas) <= 0:
         raise ValueError('原画布尺寸无效。')
     started = time.perf_counter()
-    emit(status=f'加载 BEN3 · {device.upper()}…')
-    with contextlib.redirect_stdout(sys.stderr):
-        model = BEN3(str(model_path), device=device)
-    emit(status='正在抠图，处理完成后自动释放显存…')
-    with contextlib.redirect_stdout(sys.stderr), torch.inference_mode():
-        foreground, mask = model.inference(image)
-    if not isinstance(mask, Image.Image) or mask.size != image.size:
-        raise RuntimeError(f'BEN3 返回的蒙版与推理输入尺寸不一致（输入 {image.size}，蒙版 {getattr(mask, "size", None)}）。')
-    mask = normalize_mask(mask, canvas)
-    low, high = mask_range(mask)
+    mask, extremes, used_device, precision, failures = infer_with_fallback(
+        BEN3, torch, model_path, image, canvas, device
+    )
     destination = Path(args.output)
     temp = destination.with_suffix('.part.png')
     try:
@@ -108,12 +155,8 @@ def main():
         temp.replace(destination)
     finally:
         temp.unlink(missing_ok=True)
-    del model, foreground
-    gc.collect()
-    if device == 'cuda':
-        torch.cuda.empty_cache()
-    emit(ok=True, device=device.upper(), seconds=round(time.perf_counter()-started, 1),
-         mask_size=list(mask.size), mask_range=[low, high])
+    emit(ok=True, device=used_device, precision=precision, fallback_from=failures,
+         seconds=round(time.perf_counter()-started, 1), mask_size=list(mask.size), mask_range=list(extremes))
 
 if __name__ == '__main__':
     try:

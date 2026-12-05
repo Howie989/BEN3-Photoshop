@@ -2,7 +2,7 @@
 
 Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙版，不需要启动 ComfyUI，不上传产品图片。
 
-**当前版本：0.1.6 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
+**当前版本：0.1.7 测试版。** 第三方集成项目，与 Adobe、Prama LLC 无隶属关系。BEN3 模型由 Prama LLC 开发，本项目提供 Photoshop 工作流集成。
 
 ## 功能
 
@@ -20,6 +20,7 @@ Windows Photoshop 本地抠图面板：使用公开版 BEN3 输出可编辑蒙�
 - Windows 64 位；CEP 12 面板声明最低 PS 25.12（2024 的后期版本），包含 Photoshop 2025（26.x）和 2026（27.x）。主要开发环境为 Photoshop 2026；2025 的完整抠图流程仍需在目标电脑验收。
 - 已有可用 Python＋PyTorch 环境可直接复用；否则需要标准的 64 位 Python 3.10–3.13，安装器会在项目 `.venv` 内自动安装推理依赖。也可以将独立运行环境放在 `runtime/python.exe`。
 - NVIDIA GPU 为可选项；CUDA 是否可用取决于驱动与 PyTorch 安装。无可用 CUDA 时采用 CPU；显存不足也可在面板选择 CPU。
+- 自动模式先用 CUDA FP16。输出单一灰度时用 CUDA FP32 重试，两次都无有效结果或遇到显存、CUDA 运行错误时自动使用 CPU。面板会显示实际使用的设备与精度。
 - 支持 RGB、8/16 位文档，单个产品图层；剪贴组合建议先转为智能对象。
 
 ## 安装

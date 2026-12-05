@@ -60,7 +60,9 @@ async function run() {
     if (!fs.existsSync(output)) throw Error('没有生成蒙版文件。');
     status('将蒙版写回 Photoshop…');
     const result = await jsx('BEN3PS.applyMask(' + JSON.stringify(output) + ',' + capture.documentId + ',' + capture.layerId + ',' + JSON.stringify(capture.history) + ')');
-    const details = '完成 · ' + r.device + ' · ' + r.seconds + ' 秒\n蒙版 ' + r.mask_size.join(' × ') + ' · 灰度 ' + r.mask_range.join('–');
+    const device = r.precision || r.device;
+    const fallback = r.fallback_from && r.fallback_from.length ? '（自动回退）' : '';
+    const details = '完成 · ' + device + fallback + ' · ' + r.seconds + ' 秒\n蒙版 ' + r.mask_size.join(' × ') + ' · 灰度 ' + r.mask_range.join('–');
     status(details + '\n' + (result.verified ? '已选中蒙版并切换画笔，可直接修边。' : '已写入蒙版，请检查缩略图。本机 Photoshop 未返回可用的蒙版像素统计。'));
   } catch (e) { status(e.message); }
   finally {
