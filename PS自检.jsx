@@ -67,9 +67,20 @@
                 doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
                 if(Math.abs(sample(doc,20)-128)>8 || sample(doc,80)<240)throw Error('旧蒙版没有保留。');
             }
+            var originalResult=doc.activeLayer, beforeRefining=doc.layers.length;
             parse(BEN3PS.refineMask(0,3));
+            var refinedResult=doc.activeLayer;
+            if(doc.layers.length!==beforeRefining+1 || refinedResult.id===originalResult.id ||
+                !flag(refinedResult,'hasUserMask') || originalResult.visible || !refinedResult.visible) {
+                throw Error('单独修边没有正确创建副本并保留原图层。');
+            }
             doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
             if(sample(doc,62)<240)throw Error('蒙版扩展方向或像素偏移错误。');
+            refinedResult.visible=false;originalResult.visible=true;
+            if(sample(doc,62)>140)throw Error('单独修边修改了原蒙版。');
+            originalResult.visible=false;refinedResult.visible=true;
+            doc.activeLayer=refinedResult;
+            lines.push('PASS 修边副本与原蒙版保留 · '+name);
             parse(BEN3PS.refineMask(0,-6));
             doc.activeChannels=[doc.channels[0],doc.channels[1],doc.channels[2]];
             if(sample(doc,65)>140)throw Error('蒙版收缩方向或像素偏移错误。');

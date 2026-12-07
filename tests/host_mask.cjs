@@ -8,10 +8,19 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
   const trace = [];
   const size = {as: () => 32};
   const history = {name: 'Original'};
-  const rgb = [{}, {}, {}];
+  const rgb = Array.from({length:3}, () => ({kind:'component'}));
   const source = {id: 7, name: 'Background', typename: 'ArtLayer', visible: true, allLocked: true};
   const copy = {...source, id: 8, isBackgroundLayer: true, hasMask: existing};
+  const layers = new Map([[source.id,source],[copy.id,copy]]);
+  let nextId=9;
+  function duplicate() {
+    assert.equal(this,doc.activeLayer);
+    const layer={...this,id:nextId++,maskPixels:this.maskPixels.slice()};
+    layers.set(layer.id,layer);
+    return layer;
+  }
   source.duplicate = () => copy;
+  copy.duplicate=duplicate;
   const alpha = {name: 'Gray', remove() { trace.push('remove-alpha'); }};
   const selection = {
     get bounds() { throw Error('No selection'); },
@@ -49,22 +58,22 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
   const env = vm.createContext({
     app, DocumentMode: {RGB: 'RGB', GRAYSCALE: 'GRAY'}, BitsPerChannelType: {EIGHT: 8, THIRTYTWO: 32},
     DialogModes: {NO: 0}, Intent: {}, PNGSaveOptions: function () {},
-    Extension: {}, File: function () {}, SaveOptions: {}, SelectionType: {},
+    Extension: {}, File: function () {}, SaveOptions: {}, SelectionType: {}, ChannelType:{COMPONENT:'component'},
     ElementPlacement: {}, ActionDescriptor: Descriptor, ActionReference: Reference,
     charIDToTypeID: x => x, stringIDToTypeID: x => x,
     executeActionGet: r => ({
-      hasKey: key => (r.id === copy.id && key === 'hasUserMask') || (r.enumeration==='Msk ' && key==='Hstg'),
-      getBoolean: () => copy.hasMask,
+      hasKey: key => (layers.has(r.id) && key === 'hasUserMask') || (r.enumeration==='Msk ' && key==='Hstg'),
+      getBoolean: () => layers.get(r.id)?.hasMask,
       getList: () => {
         const counts = new Array(256).fill(0);
-        if(copy.maskPixels) for (const v of copy.maskPixels) counts[v]++;
+        if(doc.activeLayer.maskPixels) for (const v of doc.activeLayer.maskPixels) counts[v]++;
         else counts[255]=1024;
         return {count:256,getInteger:i=>counts[i]};
       }
     }),
     executeAction(event, d) {
       if (event === 'slct') {
-        if (d.null.id) doc.activeLayer = d.null.id === copy.id ? copy : source;
+        if (d.null.id) doc.activeLayer = layers.get(d.null.id);
         activeChannel = d.null.enumeration;
       } else if (event === 'Mk  ' && d['Nw  '] === 'Chnl') {
         assert.equal(doc.activeLayer, copy);
@@ -95,7 +104,8 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
         assert.equal(d.preserveShape,'roundness');
         trace.push([event,d['Rds ']]);
       } else if (event === 'setd') {
-        assert.equal(d.null.id,copy.id);
+        assert.equal(d.null.id,doc.activeLayer.id);
+        doc.activeLayer.feather=d['T   '].userMaskFeather;
         trace.push(['feather',d['T   '].userMaskFeather]);
       }
     }
@@ -129,10 +139,20 @@ function run({existing = false, retry = false, writeFails = false, silentWrite =
     assert.equal(doc.activeHistoryState.name,'BEN3 本地抠图');
   }
   if (testEdge) {
-    assert.equal(JSON.parse(env.BEN3PS.refineMask(0.8,2,1)).ok,true);
+    assert.equal(JSON.parse(env.BEN3PS.refineMask(1.2,2,1)).ok,true);
+    const first=doc.activeLayer;
+    assert.notEqual(first.id,copy.id);
+    assert.equal(first.name,'BEN3 抠图（修边）');
+    assert.equal(first.visible,true);
+    assert.equal(copy.visible,false);
+    assert.equal(copy.feather,0.8);
+    assert.equal(first.feather,1.2);
+    assert.equal(activeChannel,'Msk ');
     assert.equal(JSON.parse(env.BEN3PS.refineMask(0,-1)).ok,true);
+    assert.equal(first.visible,false);
+    assert.equal(first.feather,1.2);
     assert.equal(JSON.parse(env.BEN3PS.refineMask(2,0)).ok,true);
-    assert.deepEqual(trace.slice(-6),[['median',1],['maximum',2],['feather',0.8],['minimum',1],['feather',0],['feather',2]]);
+    assert.deepEqual(trace.slice(-6),[['median',1],['maximum',2],['feather',1.2],['minimum',1],['feather',0],['feather',2]]);
     assert.equal(JSON.parse(env.BEN3PS.refineMask(1,100)).ok,false);
   }
 }

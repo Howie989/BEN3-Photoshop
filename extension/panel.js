@@ -100,9 +100,9 @@ async function refine() {
   $('cancel').disabled = true;
   try {
     const edges = edgeSettings();
-    status('正在调整当前图层蒙版…');
+    status('正在复制图层并修边…');
     await jsx('BEN3PS.refineMask(' + edges.feather + ',' + edges.shift + ',' + edges.smooth + ')');
-    status('修边已应用 · ' + edgeSummary(edges) + '\n可在 Photoshop 中撤销。');
+    status('修边副本已生成 · ' + edgeSummary(edges) + '\n切换原图层和副本的可见性可对比。');
   } catch (e) { status(e.message); }
   finally { state(false); }
 }

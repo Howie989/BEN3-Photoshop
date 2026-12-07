@@ -112,6 +112,15 @@ var BEN3PS = (function () {
         doc.selection.load(channel,SelectionType.REPLACE);
         channel.remove();
     }
+    function duplicateEditable(source) {
+        var copy=source.duplicate(source,ElementPlacement.PLACEBEFORE);
+        if(copy.typename==='ArtLayer' && copy.isBackgroundLayer)copy.isBackgroundLayer=false;
+        if(copy.allLocked)copy.allLocked=false;
+        if(copy.typename==='ArtLayer' && copy.pixelsLocked)copy.pixelsLocked=false;
+        if(copy.typename==='ArtLayer' && copy.positionLocked)copy.positionLocked=false;
+        if(copy.typename==='ArtLayer' && copy.transparentPixelsLocked)copy.transparentPixelsLocked=false;
+        return copy;
+    }
     function createGrayBackground(doc) {
         var d=new ActionDescriptor(),r=new ActionReference(),content=new ActionDescriptor(),color=new ActionDescriptor();
         r.putClass(s('contentLayer'));d.putReference(c('null'),r);
@@ -194,12 +203,7 @@ var BEN3PS = (function () {
             alpha.name='__BEN3_mask_'+p.history;
             selectRGB(doc);
             stage='创建抠图图层';
-            copy=source.duplicate(source,ElementPlacement.PLACEBEFORE);
-            if(copy.typename==='ArtLayer' && copy.isBackgroundLayer)copy.isBackgroundLayer=false;
-            if(copy.allLocked)copy.allLocked=false;
-            if(copy.typename==='ArtLayer' && copy.pixelsLocked)copy.pixelsLocked=false;
-            if(copy.typename==='ArtLayer' && copy.positionLocked)copy.positionLocked=false;
-            if(copy.typename==='ArtLayer' && copy.transparentPixelsLocked)copy.transparentPixelsLocked=false;
+            copy=duplicateEditable(source);
             copy.name='BEN3 抠图';setVisible(copy,true);
             selectLayer(copy.id);
             selectRGB(doc);
@@ -313,9 +317,22 @@ var BEN3PS = (function () {
     function commitRefinement() {
         var job=refinement, doc=app.activeDocument;
         try {
+            stage='复制修边图层';
+            var source=doc.activeLayer;
             var selection=job.edges.smooth>0 || job.edges.shift!==0 ? saveSelection(doc) : null;
-            applyRefinement(doc,job.layerId,job.edges);
+            var copy=duplicateEditable(source);
+            copy.name=source.name+'（修边）';
+            selectLayer(copy.id);
+            applyRefinement(doc,copy.id,job.edges);
             restoreSelection(doc,selection);
+            stage='显示修边结果';
+            var colors=[];
+            for(var i=0;i<doc.channels.length;i++) {
+                if(doc.channels[i].kind===ChannelType.COMPONENT)colors.push(doc.channels[i]);
+            }
+            if(colors.length)doc.activeChannels=colors;
+            setVisible(copy,true);
+            setVisible(source,false);
             selectMask();
             job.result='{"ok":true}';
         } catch(e) { job.result=fail(e); }
@@ -331,13 +348,17 @@ var BEN3PS = (function () {
             singleLayer();
             if(!layerFlag(layer.id,'hasUserMask',false))throw Error('请选择带像素蒙版的图层，例如 BEN3 抠图结果层。');
             if(!layerFlag(layer.id,'userMaskEnabled',true))throw Error('请先启用当前图层的蒙版。');
-            var before=doc.activeHistoryState;
-            refinement={layerId:layer.id,edges:edges,result:null};
+            var before=doc.activeHistoryState, previousChannels=doc.activeChannels;
+            refinement={edges:edges,result:null};
             try {
-                doc.suspendHistory('BEN3 蒙版修边','BEN3PS.commitRefinement()');
+                doc.suspendHistory('BEN3 复制图层并修边','BEN3PS.commitRefinement()');
                 if(!refinement.result)throw Error('Photoshop 未执行修边。');
             } catch(e) { refinement.result=fail(e); }
-            if(refinement.result!=='{"ok":true}')doc.activeHistoryState=before;
+            if(refinement.result!=='{"ok":true}') {
+                doc.activeHistoryState=before;
+                selectLayer(layer.id);
+                doc.activeChannels=previousChannels;
+            }
             return refinement.result;
         } catch(e) { return fail(e); }
         finally { refinement=null; }
